@@ -6,6 +6,22 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
+## [Unreleased]
+
+### Changed
+- **The outline shows as soon as 🌐 goes down.** The focused window gets its
+  outline and a small, quieter **Move** label (or **Pick** with ⌘) the moment
+  🌐 is pressed. The label fades after the first arrow; the outline stays
+  until 🌐 is let go.
+- **The outline keeps pace with the window.** It moves in the same instant the
+  window does instead of gliding after it, and in Chrome and Electron apps,
+  which move their windows a beat late, it waits for the window to land.
+
+### Fixed
+- **No more stuck ⌘ hints after picking a window.** The app you pick now sees
+  ⌘ come back up, so apps that show ⌘ shortcuts (like a ⌘-number list) don't
+  keep showing them.
+
 ## [1.6.3] — 2026-11-21
 
 ### Changed

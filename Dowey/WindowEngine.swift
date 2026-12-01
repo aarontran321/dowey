@@ -42,17 +42,6 @@ enum WindowEngine {
         screen(containing: point)?.visibleFrame
     }
 
-    /// Center of the frontmost app's focused window, in Cocoa screen space —
-    /// where a keyboard shortcut anchors its choice of screen.
-    static func focusedWindowCenter() -> CGPoint? {
-        guard AXIsProcessTrusted(),
-              case .success(let window) = focusedWindowOfFrontmostApp(),
-              let axFrame = frame(of: window) else { return nil }
-        // The flip is its own inverse, so it converts back just as well.
-        let frame = cocoaToAccessibility(axFrame)
-        return CGPoint(x: frame.midX, y: frame.midY)
-    }
-
     /// The frontmost app's focused window, or nil.
     static func focusedWindow() -> AXUIElement? {
         guard AXIsProcessTrusted(), case .success(let window) = focusedWindowOfFrontmostApp() else { return nil }

@@ -61,6 +61,20 @@ final class GlobeShortcuts {
     /// otherwise reach the window that had focus before it.
     private var selected: AXUIElement?
 
+    /// The app that owns the window picked last, until it has been told the
+    /// modifiers are up. Picking focuses an app while ⌘ (and Globe) are still
+    /// held; it reads them as down when it activates, and because activation
+    /// is asynchronous the release can reach the app that was in front
+    /// before. An app that shows ⌘ hints (Claude's ⌘-number chat list, say)
+    /// then waits for a ⌘ release that never comes.
+    private var pickedPid: pid_t?
+
+    /// An arrow has picked or snapped during this Globe hold. The outline
+    /// goes up with its Pick / Move pill as Globe goes down, and the pill
+    /// shows only until then. Reset on Globe *down*, not up,
+    /// so a snap that lands after the release doesn't bring the pill back.
+    private var actedThisHold = false
+
     /// Called before the keyboard acts — a snap, a pick, or entering Pick —
     /// so the gesture steps aside: Globe is already down, so its ring is on
     /// screen and would otherwise maximize on release.
@@ -77,6 +91,10 @@ final class GlobeShortcuts {
     /// Takes the outline down if Globe's release is ever missed. Runs only
     /// while an outline is up.
     private var releaseWatchdog: Timer?
+
+    /// Watches a snapped window that hasn't reached its new frame yet, for
+    /// at most a few tenths of a second. See `outlineWhenLanded`.
+    private var landingTimer: Timer?
 
     /// Globe went down (true) or up (false). While this tap is running it is
     /// the gesture's trigger too, so a modifier change on the system wakes
@@ -120,6 +138,9 @@ final class GlobeShortcuts {
         swallowed.removeAll()
         heldArrows.removeAll()
         selected = nil
+        pickedPid = nil
+        landingTimer?.invalidate()
+        landingTimer = nil
         globeDown = false
         endKeyboardMode()
     }
@@ -138,6 +159,7 @@ final class GlobeShortcuts {
             let command = event.flags.contains(.maskCommand)
             if command != commandDown {
                 commandDown = command
+                if !command { resyncPickedApp() }
                 if globeDown {
                     DispatchQueue.main.async { [weak self] in self?.commandChanged(command) }
                 }
@@ -156,10 +178,17 @@ final class GlobeShortcuts {
             // missed, and the window picked last time, belong to the last one.
             heldArrows.removeAll()
             selected = nil
+            if isDown { actedThisHold = false }
+            if !isDown { resyncPickedApp() }
             updateKeyTap()
             DispatchQueue.main.async { [weak self] in
-                // Globe pressed with ⌘ already down goes straight into Pick.
+                // Globe pressed with ⌘ already down goes straight into Pick;
+                // otherwise the focused window is outlined in Move with its
+                // pill, as a reminder until the first arrow. No `willAct`:
+                // nothing has happened yet, and Globe alone still belongs to
+                // the gesture.
                 if isDown, command { self?.commandChanged(true) }
+                if isDown, !command { self?.presentOnCurrentWindow(.move) }
                 if !isDown { self?.endKeyboardMode() }
             }
         default:
@@ -234,14 +263,21 @@ final class GlobeShortcuts {
 
     private func snap(to target: SnapTarget) {
         willAct?()
+        actedThisHold = true
         // The window's own screen, not the cursor's: a keyboard shortcut has
         // no pointer in it, and the window should not jump displays.
-        let window = selected
-        let anchor = window.flatMap(Self.center(of:)) ?? WindowEngine.focusedWindowCenter() ?? NSEvent.mouseLocation
+        // Looked up once and handed to the engine, which would otherwise ask
+        // the app for its focused window a second time.
+        let window = selected ?? WindowEngine.focusedWindow()
+        let anchor = window.flatMap(Self.center(of:)) ?? NSEvent.mouseLocation
         WindowEngine.snap(target, at: anchor, window: window) { [weak self] result in
             switch result {
             case .success(let frame):
-                self?.present(.move, cocoaFrame: frame)
+                if let window {
+                    self?.outlineWhenLanded(window, toward: frame)
+                } else {
+                    self?.present(.move, cocoaFrame: frame)
+                }
             case .failure(let error):
                 NSLog("Dowey: shortcut to \(target.displayName) failed — \(error.description)")
             }
@@ -263,6 +299,7 @@ extension GlobeShortcuts {
     /// and outlines it. Beeps when there is nothing that way.
     fileprivate func select(toward direction: Direction) {
         willAct?()
+        actedThisHold = true
         let current: CGRect
         if let window = selected ?? WindowEngine.focusedWindow(), let frame = WindowEngine.frame(of: window) {
             current = frame
@@ -276,6 +313,8 @@ extension GlobeShortcuts {
             guard let window = WindowEngine.element(for: listed[index]) else { continue }
             WindowEngine.focus(window)
             selected = window
+            var pid: pid_t = 0
+            if AXUIElementGetPid(window, &pid) == .success { pickedPid = pid }
             present(.pick, cocoaFrame: WindowEngine.cocoaToAccessibility(listed[index].frame))
             return
         }
@@ -309,7 +348,7 @@ extension GlobeShortcuts {
     /// snap that landed after the release — it shows briefly and fades.
     fileprivate func present(_ mode: KeyboardMode, cocoaFrame: CGRect) {
         self.mode = mode
-        overlay.show(mode, on: cocoaFrame, briefly: !globeDown)
+        overlay.show(mode, on: cocoaFrame, showsLabel: !actedThisHold, briefly: !globeDown)
         guard globeDown, releaseWatchdog == nil else { return }
         let watchdog = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             if !CGEventSource.keyState(.combinedSessionState, key: GlobeShortcuts.globeKeyCode) {
@@ -319,6 +358,65 @@ extension GlobeShortcuts {
         watchdog.tolerance = 0.05
         RunLoop.main.add(watchdog, forMode: .common)
         releaseWatchdog = watchdog
+    }
+
+    /// Moves the outline to `window` once the window is really there.
+    ///
+    /// Most apps apply a new frame before the AX call returns, so the first
+    /// read already matches and the outline moves on the same turn. Chromium
+    /// and Electron apps apply it a few frames later; until then the outline
+    /// stays on the window where it still is, and follows the moment it
+    /// lands. An app that won't take the requested size (a minimum height,
+    /// resize steps) is outlined where it settled instead.
+    fileprivate func outlineWhenLanded(_ window: AXUIElement, toward destination: CGRect) {
+        landingTimer?.invalidate()
+        landingTimer = nil
+
+        // AX space to Cocoa: the flip is its own inverse.
+        let current = { WindowEngine.frame(of: window).map(WindowEngine.cocoaToAccessibility) }
+        if let now = current(), now.isClose(to: destination) {
+            present(.move, cocoaFrame: now)
+            return
+        }
+
+        let start = CACurrentMediaTime()
+        var last: CGRect?
+        var unchanged = 0
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            let now = current()
+            let elapsed = CACurrentMediaTime() - start
+            if let now, now == last { unchanged += 1 } else { unchanged = 0 }
+            last = now
+            let landed = now?.isClose(to: destination) ?? false
+            // Still for ~50 ms, after giving a slow app time to start moving.
+            let settled = unchanged >= 3 && elapsed > 0.12
+            guard landed || settled || elapsed > 0.4 else { return }
+            timer.invalidate()
+            guard let self else { return }
+            self.landingTimer = nil
+            self.present(.move, cocoaFrame: now ?? destination)
+        }
+        timer.tolerance = 0.004
+        RunLoop.main.add(timer, forMode: .common)
+        landingTimer = timer
+    }
+
+    /// Sends the picked app one modifier change carrying the keyboard's real
+    /// state, so a ⌘ (or Globe) it saw go down is seen to come back up. A
+    /// beat late, so it lands after the activation the pick started.
+    fileprivate func resyncPickedApp() {
+        guard let pid = pickedPid else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, self.pickedPid == pid else { return }
+            let flags = CGEventSource.flagsState(.combinedSessionState)
+            // ⌘ pressed again in the meantime: its own release will follow.
+            guard !flags.contains(.maskCommand) else { return }
+            if !flags.contains(.maskSecondaryFn) { self.pickedPid = nil }
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 55, keyDown: false) else { return }
+            event.type = .flagsChanged
+            event.flags = flags
+            event.postToPid(pid)
+        }
     }
 
     fileprivate func endKeyboardMode() {
@@ -332,6 +430,14 @@ extension GlobeShortcuts {
         guard let frame = WindowEngine.frame(of: window) else { return nil }
         let cocoa = WindowEngine.cocoaToAccessibility(frame)
         return CGPoint(x: cocoa.midX, y: cocoa.midY)
+    }
+}
+
+private extension CGRect {
+    /// Within a couple of points: apps round frames to whole points.
+    func isClose(to other: CGRect) -> Bool {
+        abs(minX - other.minX) < 2 && abs(minY - other.minY) < 2
+            && abs(width - other.width) < 2 && abs(height - other.height) < 2
     }
 }
 

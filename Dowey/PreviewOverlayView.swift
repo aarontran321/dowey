@@ -148,6 +148,7 @@ final class KeyboardModeView: NSView {
     private enum Metrics {
         static let cornerRadius: CGFloat = 12
         static let inset: CGFloat = 2.5
+        static let labelAlpha: CGFloat = 0.95
     }
 
     /// A soft dark edge under a thin light line, so the outline reads on a
@@ -159,6 +160,7 @@ final class KeyboardModeView: NSView {
     private let icon = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let hintLabel = NSTextField(labelWithString: "")
+    private var shownMode: KeyboardMode?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -184,26 +186,28 @@ final class KeyboardModeView: NSView {
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
 
-        icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .white
-        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        titleLabel.textColor = .white
-        hintLabel.font = .systemFont(ofSize: 12)
+        // Kept quiet: a reminder for the first press, not a headline.
+        icon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+        icon.contentTintColor = NSColor.white.withAlphaComponent(0.85)
+        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        titleLabel.textColor = NSColor.white.withAlphaComponent(0.95)
+        hintLabel.font = .systemFont(ofSize: 11)
         hintLabel.textColor = .secondaryLabelColor
+        label.alphaValue = Metrics.labelAlpha
 
         let stack = NSStackView(views: [icon, titleLabel, hintLabel])
-        stack.spacing = 7
-        stack.setCustomSpacing(10, after: titleLabel)
+        stack.spacing = 6
+        stack.setCustomSpacing(8, after: titleLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
         label.addSubview(stack)
 
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.leadingAnchor.constraint(equalTo: label.leadingAnchor, constant: 13),
-            stack.trailingAnchor.constraint(equalTo: label.trailingAnchor, constant: -14),
-            stack.topAnchor.constraint(equalTo: label.topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: label.bottomAnchor, constant: -8),
+            stack.leadingAnchor.constraint(equalTo: label.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: label.trailingAnchor, constant: -11),
+            stack.topAnchor.constraint(equalTo: label.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: label.bottomAnchor, constant: -6),
         ])
     }
 
@@ -221,7 +225,24 @@ final class KeyboardModeView: NSView {
         CATransaction.commit()
     }
 
-    func apply(_ mode: KeyboardMode) {
+    /// `showsLabel` false fades the name-and-hint pill away and leaves the
+    /// outline: once the first arrow has been pressed the hint has done its job.
+    /// Animated only on an outline already on screen: a fresh one shouldn't
+    /// fade its pill in or out from how the last one was left.
+    func apply(_ mode: KeyboardMode, showsLabel: Bool, animated: Bool) {
+        let alpha = showsLabel ? Metrics.labelAlpha : 0
+        if !animated {
+            label.alphaValue = alpha
+        } else if label.alphaValue != alpha {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                label.animator().alphaValue = alpha
+            }
+        }
+        // Most shows repeat the mode (each snap in a hold is Move again);
+        // the symbol lookup and text layout only run when it changes.
+        guard mode != shownMode else { return }
+        shownMode = mode
         let dash: [NSNumber]? = mode.isDashed ? [7, 5] : nil
         halo.lineDashPattern = dash
         line.lineDashPattern = dash
@@ -244,7 +265,7 @@ final class KeyboardModeOverlay {
     /// `frame` is in Cocoa screen space. With `briefly`, the overlay fades
     /// on its own: the case where Globe was already let go by the time the
     /// window landed, so nothing else will take it down.
-    func show(_ mode: KeyboardMode, on frame: CGRect, briefly: Bool = false) {
+    func show(_ mode: KeyboardMode, on frame: CGRect, showsLabel: Bool, briefly: Bool = false) {
         hideTimer?.invalidate()
         hideTimer = nil
         fadingOut = false
@@ -254,17 +275,11 @@ final class KeyboardModeOverlay {
         self.view = view
         self.window = window
 
-        view.apply(mode)
-        if window.isVisible, window.frame != frame {
-            // Follows the window to where it snapped rather than jumping.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                window.animator().setFrame(frame, display: true)
-            }
-        } else {
-            window.setFrame(frame, display: true)
-        }
+        view.apply(mode, showsLabel: showsLabel, animated: window.isVisible)
+        // Straight to the frame, never animated: the window it outlines
+        // jumps there in one step, so a glide would only trail behind it,
+        // and every in-between frame would re-lay out the view for nothing.
+        if window.frame != frame { window.setFrame(frame, display: true) }
         window.alphaValue = 1
         if !window.isVisible { window.orderFrontRegardless() }
 
