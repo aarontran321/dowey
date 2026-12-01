@@ -6,7 +6,7 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
-## [Unreleased]
+## [1.6.4] — 2026-11-30
 
 ### Changed
 - **The outline shows as soon as 🌐 goes down.** The focused window gets its
