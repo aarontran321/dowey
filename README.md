@@ -85,6 +85,33 @@ When a new version is out, the menu bar menu and Settings → General offer to i
 
 ---
 
+## Performance
+
+Measured on Dowey 1.6.4 (M1 Pro, macOS 26.6), launched fresh with Settings not opened, which is how Dowey spends nearly all of its time.
+
+| | Measured |
+|---|---|
+| Memory (physical footprint) | **12.1 MB** |
+| CPU while idle | **0%**: 0 instructions in two 60-second windows |
+| Wakeups while idle | **0** per minute |
+
+How it's measured:
+
+- **Memory** is the physical footprint from `vmmap --summary`, the same number as Activity Monitor's Memory column. Opening Settings loads SwiftUI and added about 26 MB when last measured (1.3.0), most of which stays until Dowey quits.
+- **CPU, instructions and wakeups** are the change in `proc_pid_rusage` (`RUSAGE_INFO_V4`) counters across 60 seconds with nobody touching the keyboard or mouse. Three runs gave 0, 0 and 271,105 instructions (0.7 ms of CPU, 2 wakeups). The non-zero run had a few modifier key presses in it, since Dowey wakes only when ⌘, ⇧, ⌥, ⌃ or 🌐 changes.
+
+Why it's zero: nothing runs on a timer while idle. With the keyboard shortcuts on, one event tap listens for modifier keys only, and the tap that sees ordinary keystrokes is switched on only while 🌐 is held. The mouse listener exists only during a gesture. Past measurements of individual changes, such as 54% fewer wakeups during a gesture (0.1.0) and 55% less CPU per modifier key press (1.6.2), are in [CHANGELOG.md](CHANGELOG.md).
+
+To check it yourself, quit and reopen Dowey, then run:
+
+```bash
+vmmap --summary $(pgrep -x Dowey) | grep "Physical footprint:"
+```
+
+In Activity Monitor, Dowey's **% CPU** should read 0.0 whenever you aren't using it.
+
+---
+
 ## Build from source
 
 ```bash
