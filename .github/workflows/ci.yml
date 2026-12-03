@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      # Same command Tools/release.sh runs before cutting a release.
+      - name: Run tests
+        run: |
+          xcodebuild -project Dowey.xcodeproj -scheme Dowey -configuration Debug \
+            -derivedDataPath build/test CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath build/TestResults.xcresult \
+            test -quiet
+
+      # Catches anything that only breaks under the Release configuration.
+      # Unsigned: signing and publishing stay in Tools/release.sh.
+      - name: Build Release (unsigned)
+        run: |
+          xcodebuild -project Dowey.xcodeproj -scheme Dowey -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: build/TestResults.xcresult
+          retention-days: 7
