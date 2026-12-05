@@ -1,13 +1,47 @@
 # Dowey
 
+[![CI](https://github.com/aarontran321/dowey/actions/workflows/ci.yml/badge.svg)](https://github.com/aarontran321/dowey/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/aarontran321/dowey)](https://github.com/aarontran321/dowey/releases/latest)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+
 A small, native window snapper for macOS. Hold the **🌐 Globe** key, flick the mouse the way you want the window to go, and let go.
 
 - Snap to halves, quarters or the full screen with one flick.
 - Or use the keyboard alone: 🌐 + arrows snap, two arrows make a corner, and 🌐 + ⌘ + arrow picks which window to move.
-- Lives in the menu bar. No Dock icon, nothing running in the background while idle.
-- Updates itself.
+- Lives in the menu bar, with no Dock icon. Uses no CPU while you aren't snapping.
+- Updates itself, and never sends anything but the update check.
 
-Requires macOS 13 or later.
+**[Download the latest release](https://github.com/aarontran321/dowey/releases/latest)** · [Get started](#get-started) · [Troubleshooting](#troubleshooting) · [Security and privacy](#security-and-privacy)
+
+---
+
+## Get started
+
+Four steps, about two minutes. Dowey won't work until all four are done.
+
+1. **Download.** Get the zip from the [latest release](https://github.com/aarontran321/dowey/releases/latest), unzip it and drag **Dowey** into **Applications**.
+
+2. **Open it.** Dowey is signed but not notarized, so macOS blocks the first launch. Run this once in Terminal:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Dowey.app && open /Applications/Dowey.app
+   ```
+
+   Or open it, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+3. **Free the 🌐 Globe key.** Go to **System Settings → Keyboard**, find **"Press 🌐 key to"** and set it to **Do Nothing**.
+   Skip this and macOS does its own 🌐 action, like opening the emoji picker, every time you snap.
+
+4. **Allow two permissions.** Dowey asks on first launch. Turn it on under **System Settings → Privacy & Security** for both:
+   - **Accessibility**, to move windows
+   - **Input Monitoring**, to see the 🌐 key
+
+   Not sure they took? Click the circle in the menu bar → **Settings… → General**, which shows whether each one is granted.
+
+**Try it:** hold 🌐, flick the mouse left, let go. The front window snaps to the left half.
+
+Requires macOS 13 or later and a keyboard with a 🌐 or fn key (see [Troubleshooting](#troubleshooting)).
 
 ---
 
@@ -40,34 +74,10 @@ Press **Esc** while holding 🌐 to cancel. The window snaps on whichever screen
 To move a window without touching the mouse:
 
 1. Hold 🌐 and ⌘. The window you're on gets a **dashed outline labelled Pick**. Press arrows to jump to the window you want.
-2. Let go of ⌘, keep holding 🌐. The outline turns **solid and says Move**.
+2. Let go of ⌘ and keep holding 🌐. The outline turns **solid and says Move**.
 3. Press an arrow (or two) to snap it. The outline follows the window. Let go of 🌐 when you're done.
 
-Dashed means you're choosing a window. Solid means you're moving it.
-
-Every arrow can be reassigned in **Settings → Shortcuts**.
-
----
-
-## Install
-
-1. Download the latest zip from [Releases](https://github.com/aarontran321/dowey/releases), unzip it and drag **Dowey** into **Applications**.
-2. Dowey is signed but not notarized, so macOS blocks the first launch. Run this once:
-
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Dowey.app && open /Applications/Dowey.app
-   ```
-
-   Or open it once, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-
-### Setup
-
-1. **Free the Globe key:** System Settings → Keyboard → "Press 🌐 key to" → **Do Nothing**. Otherwise the emoji picker opens every time you snap.
-2. **Allow two permissions** in System Settings → Privacy & Security:
-   - **Accessibility**, to move windows
-   - **Input Monitoring**, to see the Globe key
-
-Dowey asks for both on first launch. Settings → General shows whether they're granted.
+Dashed means you're choosing a window. Solid means you're moving it. Every arrow can be reassigned in **Settings → Shortcuts**.
 
 ---
 
@@ -81,7 +91,55 @@ Click the circle in the menu bar → **Settings…**. Changes apply immediately,
 
 ## Updates
 
-When a new version is out, the menu bar menu and Settings → General offer to install it. Dowey downloads it, checks it's signed by the same developer, and relaunches. It checks GitHub at most every six hours, and only when you open Dowey or its menu. Turn off **Check for updates** to stop that.
+When a new version is out, the menu bar menu and **Settings → General** offer to install it. Dowey downloads it, checks it, and relaunches. It checks GitHub at most every six hours, and only when you open Dowey or its menu. Turn off **Check for updates** to stop that.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| macOS won't open Dowey, saying it can't verify the app | Do [step 2](#get-started): run the `xattr` command once, or use **Open Anyway**. |
+| The emoji picker, dictation or an input switch appears when you press 🌐 | Set **"Press 🌐 key to"** to **Do Nothing** ([step 3](#get-started)). |
+| Holding 🌐 does nothing | Check both permissions under **Settings… → General**. If they're on and it still doesn't respond, choose **Quit Dowey** from the menu bar circle and open it again. |
+| The ring appears but the window doesn't move | Check Accessibility. Some apps limit how their windows can be resized, so those windows may not fill a zone exactly. |
+| Nothing happens on an external keyboard | Dowey needs a 🌐 or fn key that macOS can see. Apple keyboards and MacBook keyboards work. On many third-party keyboards, fn is handled inside the keyboard and never reaches macOS. |
+| Permissions were lost after moving or rebuilding Dowey | Keep Dowey in **Applications** and run that copy. If it still isn't working, remove Dowey from both permission lists with **−** and add it again. |
+
+---
+
+## Security and privacy
+
+Dowey needs Accessibility and Input Monitoring, which are powerful permissions, so here is exactly what it does with them.
+
+- **Keystrokes.** At rest Dowey sees modifier keys (⌘, ⇧, ⌥, ⌃, 🌐) going up and down and nothing else. Only while 🌐 is held does it see other keys, and then only to act on the arrow keys. It never records, stores or sends what you type.
+- **Windows.** Accessibility is used to read the position and size of windows and to move them. Dowey doesn't read window contents.
+- **Network.** The update check is the only network request Dowey makes: one call to the GitHub releases API, plus the download when you choose to install. There is no analytics, telemetry or crash reporting.
+- **Updates.** An update is installed only if it is Dowey, is the version the release claims, and is signed by the same developer as the copy you're running. A tampered download is refused.
+- **Your data.** Settings are kept in Dowey's own preferences on your Mac and nowhere else.
+- **Builds.** Releases use the hardened runtime and can't be attached to by a debugger. Every change is built and tested by [CI](https://github.com/aarontran321/dowey/actions/workflows/ci.yml), and a release can only be cut from a commit that passed it.
+
+To check a download is the one that was published, compare its checksum with the `.sha256` file on the same release:
+
+```bash
+shasum -a 256 ~/Downloads/Dowey-*.zip
+```
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
+---
+
+## Uninstall
+
+1. If **Open at Login** is on, turn it off in **Settings… → General**, then choose **Quit Dowey** from the menu bar circle.
+2. Delete **Dowey** from **Applications**.
+3. Optionally, remove its settings and permissions:
+
+   ```bash
+   defaults delete com.aaron.dowey; rm -rf ~/Library/Caches/com.aaron.dowey
+   ```
+
+   Then remove Dowey from **Accessibility** and **Input Monitoring** in **System Settings → Privacy & Security**.
 
 ---
 
@@ -125,8 +183,8 @@ Sign with your own team and always run the copy in Applications, so macOS keeps 
 xcodebuild -project Dowey.xcodeproj -scheme Dowey test
 ```
 
-Releases are cut with `Tools/release.sh`, and changes are listed in [CHANGELOG.md](CHANGELOG.md).
+CI runs the same tests and a hardened Release build on every push and pull request. Releases are cut with `Tools/release.sh`, and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-See [LICENSE](LICENSE).
+GNU General Public License v3.0. See [LICENSE](LICENSE).
