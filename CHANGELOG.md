@@ -6,6 +6,14 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
+## [Unreleased]
+
+### Performance
+- **The update check no longer leaves memory behind.** It now uses its own
+  short-lived connection and hands freed memory back to the system when it
+  finishes. After a check, Dowey sits at about 11.1 MB instead of 11.8 MB,
+  with no more occasional readings of 13 MB.
+
 ## [1.6.4] — 2026-11-30
 
 ### Changed

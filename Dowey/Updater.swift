@@ -110,6 +110,9 @@ final class Updater: ObservableObject {
                 ? .failed(message: "Couldn't reach GitHub.", release: nil)
                 : previous
         }
+        // The request, TLS and JSON decode leave freed pages the allocator
+        // would otherwise hold on to until Dowey quits.
+        malloc_zone_pressure_relief(nil, 0)
     }
 
     private struct ReleasePayload: Decodable {
@@ -122,12 +125,25 @@ final class Updater: ObservableObject {
         let assets: [Asset]
     }
 
+    /// A session for a single request, invalidated once it is done. The shared
+    /// session keeps its cache, connection pool and idle connections for the
+    /// life of the process; a check that happens at most every six hours has
+    /// no use for any of them, and they cost about 1 MB that never came back.
+    private static func oneShotSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }
+
     private func fetchLatestRelease() async throws -> Release {
         var request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Dowey/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let session = Self.oneShotSession()
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.unreadableRelease }
 
         let decoder = JSONDecoder()
@@ -179,7 +195,9 @@ final class Updater: ObservableObject {
     /// Downloads and unpacks the archive inside `workspace`, which sits on the
     /// same volume as the running app so the final swap is a rename.
     private func download(_ release: Release, into workspace: URL) async throws -> URL {
-        let (temporary, response) = try await URLSession.shared.download(from: release.archive)
+        let session = Self.oneShotSession()
+        defer { session.finishTasksAndInvalidate() }
+        let (temporary, response) = try await session.download(from: release.archive)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.downloadFailed }
 
         let archive = workspace.appendingPathComponent("Dowey.zip")
