@@ -321,4 +321,67 @@ final class ZoneMathTests: XCTestCase {
         XCTAssertEqual(WindowNavigation.ranked(from: topLeft, toward: .right, among: [far, near]), [1, 0])
         XCTAssertEqual(WindowNavigation.ranked(from: topLeft, toward: .right, among: [near, near]), [0, 1])
     }
+
+    // MARK: - Moving to the next display
+
+    // Two 1000×800 displays side by side, Cocoa space, with a 25-point menu
+    // bar on each. A third sits above the left one.
+    private let leftScreen = DisplayHop.Screen(frame: CGRect(x: 0, y: 0, width: 1000, height: 800),
+                                               visibleFrame: CGRect(x: 0, y: 0, width: 1000, height: 775))
+    private let rightScreen = DisplayHop.Screen(frame: CGRect(x: 1000, y: 0, width: 1000, height: 800),
+                                                visibleFrame: CGRect(x: 1000, y: 0, width: 1000, height: 775))
+    private let upperScreen = DisplayHop.Screen(frame: CGRect(x: 0, y: 800, width: 1000, height: 800),
+                                                visibleFrame: CGRect(x: 0, y: 800, width: 1000, height: 775))
+
+    func testPushingPastTheEdgeLandsOnTheNeighborsFacingHalf() {
+        let leftHalfOfRight = Zone.left.rect(in: rightScreen.visibleFrame)
+        let hop = DisplayHop.destination(window: leftHalfOfRight, target: .zone(.left), toward: .left,
+                                         screens: [leftScreen, rightScreen])
+        XCTAssertEqual(hop?.screen, 0)
+        XCTAssertEqual(hop?.target, .zone(.right))
+    }
+
+    func testAWindowNotThereYetJustSnaps() {
+        let rightHalf = Zone.right.rect(in: rightScreen.visibleFrame)
+        XCTAssertNil(DisplayHop.destination(window: rightHalf, target: .zone(.left), toward: .left,
+                                            screens: [leftScreen, rightScreen]))
+    }
+
+    func testNoDisplayThatWayMeansNoHop() {
+        let rightHalf = Zone.right.rect(in: rightScreen.visibleFrame)
+        XCTAssertNil(DisplayHop.destination(window: rightHalf, target: .zone(.right), toward: .right,
+                                            screens: [leftScreen, rightScreen]))
+        let single = Zone.left.rect(in: leftScreen.visibleFrame)
+        XCTAssertNil(DisplayHop.destination(window: single, target: .zone(.left), toward: .left,
+                                            screens: [leftScreen]))
+    }
+
+    func testUpMeansTheDisplayAboveAndMaximizeStaysMaximize() {
+        let hop = DisplayHop.destination(window: leftScreen.visibleFrame, target: .maximize, toward: .up,
+                                         screens: [leftScreen, rightScreen, upperScreen])
+        XCTAssertEqual(hop?.screen, 2)
+        XCTAssertEqual(hop?.target, .maximize)
+    }
+
+    func testAWindowThatCouldNotFitTheZoneExactlyStillHops() {
+        // A terminal a few points short of the half, from its resize steps.
+        var nearly = Zone.left.rect(in: rightScreen.visibleFrame)
+        nearly.size.width -= 7
+        nearly.origin.y += 9
+        nearly.size.height -= 9
+        XCTAssertEqual(DisplayHop.destination(window: nearly, target: .zone(.left), toward: .left,
+                                              screens: [leftScreen, rightScreen])?.screen, 0)
+    }
+
+    func testMirroringFlipsOnlyAcrossTheCrossedEdge() {
+        XCTAssertEqual(Zone.topLeft.mirrored(across: .left), .topRight)
+        XCTAssertEqual(Zone.topLeft.mirrored(across: .up), .bottomLeft)
+        XCTAssertEqual(Zone.top.mirrored(across: .right), .top)
+        XCTAssertEqual(Zone.left.mirrored(across: .down), .left)
+        for zone in Zone.allCases {
+            for direction in Direction.allCases {
+                XCTAssertEqual(zone.mirrored(across: direction).mirrored(across: direction), zone)
+            }
+        }
+    }
 }

@@ -95,7 +95,7 @@ final class GlobalEventMonitor {
 
 
 
-    private let hud = RadialHUDController()
+    private let hud = PointerGuideController()
     private let preview = PreviewOverlayController()
 
     /// Read from the store once per gesture, at key-down. Building a `Style`
@@ -169,7 +169,7 @@ final class GlobalEventMonitor {
         state = .armed(origin: origin)
         style = Settings.shared.style
 
-        // Shown immediately with the center circle lit and the full-screen
+        // Shown immediately with the whole screen lit and the full-screen
         // destination already outlined, so the maximize target gets the same
         // preview treatment as the eight directional zones.
         hud.show(at: origin, style: style)
@@ -274,7 +274,7 @@ final class GlobalEventMonitor {
     /// The keyboard has taken over this Globe hold (a snap, a pick, or ⌘
     /// for Pick). The gesture steps aside — without this its release would
     /// maximize over what the keyboard did — and the window outline from
-    /// `KeyboardModeOverlay` is the feedback instead of the ring.
+    /// `KeyboardModeOverlay` is the feedback instead of the guide.
     func stepAside() {
         teardown()
     }

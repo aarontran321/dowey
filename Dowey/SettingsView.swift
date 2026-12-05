@@ -2,16 +2,12 @@
 //  SettingsView.swift
 //  Dowey
 //
-//  The Ring tab is the whole ring surface, in two even columns: what it looks
-//  like on the left — the live preview and the design gallery — and the knobs
-//  for whatever is selected on the right. Setup that is not about the ring
-//  (login, updates, permissions) lives on the General tab.
-//
-//  Neither column is privileged: both take half the window, so widening it
-//  feeds the preview and the controls equally.
+//  The Look tab is everything you see while 🌐 is held, in two even columns:
+//  the live preview on the left and the knobs on the right. Setup that is not
+//  about the look (login, updates, permissions) lives on the General tab.
 //
 //  There is no Save button and no Apply button. Every control is bound straight
-//  to the store, the store persists on write, and the preview is the real ring —
+//  to the store, the store persists on write, and the preview is the real guide —
 //  so the change you see is the change the gesture will use.
 //
 
@@ -20,8 +16,9 @@ import SwiftUI
 struct SettingsView: View {
 
     enum Metrics {
-        /// Half of this is the narrowest a column may get.
-        static let minWindowWidth: CGFloat = 1000
+        /// Half of this is the narrowest a column gets: enough for the widest
+        /// row, the color swatches, beside its label.
+        static let minWindowWidth: CGFloat = 880
     }
 
     @ObservedObject var settings: Settings
@@ -31,7 +28,7 @@ struct SettingsView: View {
     var body: some View {
         Group {
             switch navigation.tab {
-            case .ring:      ring
+            case .look:      look
             case .shortcuts: ShortcutsView(settings: settings)
             case .general:   GeneralView(settings: settings, permissions: permissions)
             }
@@ -45,58 +42,44 @@ struct SettingsView: View {
         }
     }
 
-    private var ring: some View {
+    /// Two even columns: what it looks like on the left, the knobs on the
+    /// right. Each column paints its own material, so the two backgrounds
+    /// always meet exactly at the divider, at any window width.
+    private var look: some View {
         HStack(spacing: 0) {
-            stage.frame(maxWidth: .infinity)
-            Divider()
-            form.frame(maxWidth: .infinity)
-        }
-        // The two materials are painted behind the layout rather than inside
-        // it, so they run up under the transparent titlebar while the controls
-        // still respect it. Without this the titlebar strip stays see-through.
-        .background(alignment: .leading) {
-            HStack(spacing: 0) {
-                VisualEffect(material: .contentBackground).frame(maxWidth: .infinity)
-                ControlsCanvas().frame(maxWidth: .infinity)
-            }
-            .ignoresSafeArea()
+            stage
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { VisualEffect(material: .contentBackground).ignoresSafeArea() }
+            Divider().ignoresSafeArea()
+            form
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { ControlsCanvas().ignoresSafeArea() }
         }
     }
 
-    // MARK: - Left: preview and gallery
+    // MARK: - Left: the preview
 
-    /// Scrolled, because the preview is sized from the ring's own maximum —
-    /// not something the window height can be assumed to cover.
     private var stage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                SectionHeader("Preview")
                 GesturePreview(style: settings.style)
-                    .frame(height: GesturePreviewView.preferredHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .aspectRatio(1.6, contentMode: .fit)
+                    .frame(minHeight: GesturePreviewView.preferredHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(DoweyPalette.hairline, lineWidth: 1)
+                    }
+                    .shadow(color: DoweyPalette.panelShadow, radius: 10, y: 4)
+                PanelFootnote("Move the pointer over the preview to try it. This is exactly what holding 🌐 draws.")
 
-                SectionHeader("Ring design")
-                    .padding(.top, 28)
-
-                // Turns the whole ring on or off, so it sits with the gallery
-                // rather than inside any one design's panel.
                 Panel {
-                    Toggle("Show at the pointer", isOn: $settings.showRing)
+                    Toggle("Show the map at the pointer", isOn: $settings.showGuide)
                         .toggleStyle(.dowey)
                 }
-                .padding(.bottom, 16)
-
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 18) {
-                    ForEach(RingDesign.allCases) { design in
-                        DesignCell(style: settings.style(for: design).miniature(radius: 30),
-                                   name: design.name,
-                                   isSelected: settings.design == design)
-                            .onTapGesture { settings.design = design }
-                            .help(design.summary)
-                    }
-                }
-                .opacity(settings.showRing ? 1 : 0.45)
-
-                Spacer(minLength: 0)
+                .padding(.top, 20)
+                PanelFootnote("Off, only the destination is outlined.")
             }
             .padding(24)
         }
@@ -107,22 +90,15 @@ struct SettingsView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(settings.design.name)
+                SectionHeader("Screen map")
                 Panel {
                     ControlRow(title: "Color") { swatches }
                     PanelDivider()
-                    SliderRow(title: "Size", value: $settings.ringRadius, range: Settings.Range.ringRadius)
+                    SliderRow(title: "Size", value: $settings.guideSize, range: Settings.Range.guideSize)
                     PanelDivider()
-                    SliderRow(title: settings.design.detail.label,
-                              value: Binding(get: { settings.detail }, set: { settings.detail = $0 }),
-                              range: settings.design.detail.range)
-                    PanelDivider()
-                    MoreOptions {
-                        PanelDivider()
-                        SliderRow(title: "Thickness", value: $settings.ringThickness,
-                                  range: Settings.Range.ringThickness)
-                    }
+                    SliderRow(title: "Corners", value: $settings.guideCorners, range: Settings.Range.guideCorners)
                 }
+                .disabled(!settings.showGuide)
 
                 SectionHeader("Destination").padding(.top, 28)
                 Panel {
@@ -130,7 +106,7 @@ struct SettingsView: View {
                         .toggleStyle(.dowey)
                     PanelDivider()
                     Group {
-                        Toggle("Use the ring color", isOn: $settings.previewUsesTint)
+                        Toggle("Use the map color", isOn: $settings.previewUsesTint)
                             .toggleStyle(.dowey)
                         PanelDivider()
                         MoreOptions {
@@ -171,7 +147,7 @@ struct SettingsView: View {
     // MARK: - Pieces
 
     private var swatches: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(Tint.allCases) { tint in
                 let color = Color(nsColor: tint.color)
                 DoweySwatch(fill: AnyShapeStyle(color), ringColor: color,
@@ -197,7 +173,7 @@ struct SettingsView: View {
 
 // MARK: - General tab
 
-/// App setup rather than ring styling: startup, updates, permissions. One
+/// App setup rather than styling: startup, updates, permissions. One
 /// narrow centered column, like the Shortcuts tab.
 private struct GeneralView: View {
 
@@ -333,7 +309,7 @@ private struct UpdateRow: View {
 // MARK: - Shortcuts tab
 
 /// Globe + arrow bindings. One narrow column centered in the window: four rows
-/// do not need the width the ring page uses.
+/// do not need the width the Look page uses.
 private struct ShortcutsView: View {
 
     @ObservedObject var settings: Settings
@@ -484,79 +460,6 @@ private struct KeyCap: View {
                     .strokeBorder(LinearGradient(colors: [DoweyPalette.panelEdgeTop, DoweyPalette.hairline],
                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
-    }
-}
-
-// MARK: - Design gallery
-
-/// One tile in the gallery. The thumbnail is a real `RadialHUDView` at a
-/// miniature scale, so a design can never advertise itself as something other
-/// than what it draws.
-private struct DesignCell: View {
-    let style: Style
-    let name: String
-    let isSelected: Bool
-
-    @Environment(\.doweyTint) private var tint
-    @State private var isHovering = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            RingThumbnail(style: style)
-                .frame(height: 104)
-                .frame(maxWidth: .infinity)
-                .background(DoweyPalette.panel)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(isSelected
-                                      ? AnyShapeStyle(tint)
-                                      : AnyShapeStyle(LinearGradient(colors: [DoweyPalette.panelEdgeTop.opacity(isHovering ? 1.6 : 1),
-                                                                              DoweyPalette.panelEdgeBottom],
-                                                                     startPoint: .top, endPoint: .bottom)),
-                                      lineWidth: isSelected ? 2 : 1)
-                }
-                .shadow(color: DoweyPalette.panelShadow, radius: 6, y: 3)
-                .onHover { isHovering = $0 }
-
-            Text(name)
-                .font(.caption)
-                .foregroundStyle(isSelected ? .primary : .secondary)
-                .lineLimit(1)
-        }
-        .contentShape(Rectangle())
-    }
-}
-
-private struct RingThumbnail: NSViewRepresentable {
-    let style: Style
-
-    func makeNSView(context: Context) -> ThumbnailContainer { ThumbnailContainer(style: style) }
-    func updateNSView(_ view: ThumbnailContainer, context: Context) { view.apply(style) }
-}
-
-/// Centers a `RadialHUDView` whose own size changes with the style.
-final class ThumbnailContainer: NSView {
-    private let hud: RadialHUDView
-
-    init(style: Style) {
-        hud = RadialHUDView(style: style)
-        super.init(frame: .zero)
-        hud.activeZone = .topRight // the gallery always shows a live direction
-        addSubview(hud)
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    func apply(_ style: Style) {
-        hud.apply(style)
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        hud.setFrameOrigin(CGPoint(x: (bounds.width - hud.frame.width) / 2,
-                                   y: (bounds.height - hud.frame.height) / 2))
     }
 }
 

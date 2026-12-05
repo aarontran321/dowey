@@ -37,7 +37,7 @@ Four steps, about two minutes. Dowey won't work until all four are done.
    - **Accessibility**, to move windows
    - **Input Monitoring**, to see the 🌐 key
 
-   Not sure they took? Click the circle in the menu bar → **Settings… → General**, which shows whether each one is granted.
+   Not sure they took? Click the Dowey icon in the menu bar → **Settings… → General**, which shows whether each one is granted.
 
 **Try it:** hold 🌐, flick the mouse left, let go. The front window snaps to the left half.
 
@@ -49,8 +49,8 @@ Requires macOS 13 or later and a keyboard with a 🌐 or fn key (see [Troublesho
 
 ### With the mouse
 
-1. **Hold 🌐.** A ring appears at the pointer.
-2. **Move the mouse** toward where the window should go. The matching part of the ring lights up and the destination is outlined on screen.
+1. **Hold 🌐.** A small map of your screen appears at the pointer.
+2. **Move the mouse** toward where the window should go. That part of the map lights up, and the destination is outlined on screen.
 3. **Let go of 🌐.** The front window snaps there.
 
 | Flick | Window goes to |
@@ -69,6 +69,7 @@ Press **Esc** while holding 🌐 to cancel. The window snaps on whichever screen
 | 🌐 + ↑ | Fill the screen |
 | 🌐 + ← / → | Left or right half |
 | 🌐 + two arrows | A corner, e.g. ↑ + → for top-right |
+| 🌐 + the same arrow again | Push the window onto the next display that way |
 | 🌐 + ⌘ + arrow | Bring the nearest window that way to the front |
 
 To move a window without touching the mouse:
@@ -83,9 +84,9 @@ Dashed means you're choosing a window. Solid means you're moving it. Every arrow
 
 ## Settings
 
-Click the circle in the menu bar → **Settings…**. Changes apply immediately, so there's nothing to save.
+Click the Dowey icon in the menu bar → **Settings…**. Changes apply immediately, so there's nothing to save.
 
-- **Ring.** Pick a design (Segments, Halo, Dots or Screen Map), its color and size, how the destination is highlighted, and how far you have to move before a direction counts. A live preview shows exactly what the gesture will draw.
+- **Look.** The screen map's color, size and corners, how the destination is highlighted, and how far you have to move before a direction counts. A live preview shows exactly what the gesture will draw.
 - **Shortcuts.** Turn the keyboard shortcuts on or off, reassign each arrow, and switch the corner and window-picking shortcuts.
 - **General.** Open at Login, updates and permissions.
 
@@ -101,8 +102,8 @@ When a new version is out, the menu bar menu and **Settings → General** offer 
 |---|---|
 | macOS won't open Dowey, saying it can't verify the app | Do [step 2](#get-started): run the `xattr` command once, or use **Open Anyway**. |
 | The emoji picker, dictation or an input switch appears when you press 🌐 | Set **"Press 🌐 key to"** to **Do Nothing** ([step 3](#get-started)). |
-| Holding 🌐 does nothing | Check both permissions under **Settings… → General**. If they're on and it still doesn't respond, choose **Quit Dowey** from the menu bar circle and open it again. |
-| The ring appears but the window doesn't move | Check Accessibility. Some apps limit how their windows can be resized, so those windows may not fill a zone exactly. |
+| Holding 🌐 does nothing | Check both permissions under **Settings… → General**. If they're on and it still doesn't respond, choose **Quit Dowey** from the Dowey menu bar icon and open it again. |
+| The map appears but the window doesn't move | Check Accessibility. Some apps limit how their windows can be resized, so those windows may not fill a zone exactly. |
 | Nothing happens on an external keyboard | Dowey needs a 🌐 or fn key that macOS can see. Apple keyboards and MacBook keyboards work. On many third-party keyboards, fn is handled inside the keyboard and never reaches macOS. |
 | Permissions were lost after moving or rebuilding Dowey | Keep Dowey in **Applications** and run that copy. If it still isn't working, remove Dowey from both permission lists with **−** and add it again. |
 
@@ -131,7 +132,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Uninstall
 
-1. If **Open at Login** is on, turn it off in **Settings… → General**, then choose **Quit Dowey** from the menu bar circle.
+1. If **Open at Login** is on, turn it off in **Settings… → General**, then choose **Quit Dowey** from the Dowey menu bar icon.
 2. Delete **Dowey** from **Applications**.
 3. Optionally, remove its settings and permissions:
 

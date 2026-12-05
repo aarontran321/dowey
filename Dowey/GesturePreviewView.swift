@@ -3,9 +3,9 @@
 //  Dowey
 //
 //  The live preview at the top of the settings window: a miniature desktop with
-//  the real ring drawn over it at actual size.
+//  the real pointer guide drawn over it at actual size.
 //
-//  It is not a mock-up. The ring is a `RadialHUDView`, the destination tile is a
+//  It is not a mock-up. The guide is a `PointerGuideView`, the destination tile is a
 //  `PreviewOverlayView`, and the direction under the pointer is resolved by
 //  `ZoneMath` — the same three pieces the gesture itself uses. Anything that
 //  looks right here looks right on screen.
@@ -31,33 +31,25 @@ final class GesturePreviewView: NSView {
     /// something to cover: without them, "Opacity" would have no visible effect.
     private let stubWindows = [CALayer(), CALayer()]
     private var destination: PreviewOverlayView
-    private var hud: RadialHUDView
+    private var hud: PointerGuideView
 
     private var style: Style
     private var activeZone: Zone?
     private var isPointerInside = false
     private var trackingArea: NSTrackingArea?
 
-    /// Height the preview needs so that no design, at any setting, is clipped
-    /// by the stage. Derived from the ranges themselves, so widening a slider
-    /// cannot quietly start cropping the ring.
+    /// Height the preview needs so the map is never clipped, at any size,
+    /// and never shorter than a desktop's proportions.
     static var preferredHeight: CGFloat {
-        var tallest: CGFloat = 0
-        for design in RingDesign.allCases {
-            var extreme = Style.default
-            extreme.design = design
-            extreme.ringRadius = CGFloat(Settings.Range.ringRadius.upperBound)
-            extreme.ringThickness = CGFloat(Settings.Range.ringThickness.upperBound)
-            extreme.detail = CGFloat(design.detail.range.upperBound)
-            tallest = max(tallest, RadialHUDView.preferredSize(for: extreme).height)
-        }
-        return tallest + 12
+        var largest = Style.default
+        largest.guideSize = CGFloat(Settings.Range.guideSize.upperBound)
+        return max(PointerGuideView.preferredSize(for: largest).height + 40, 220)
     }
 
     init(style: Style) {
         self.style = style
         self.destination = PreviewOverlayView(style: style)
-        self.hud = RadialHUDView(style: style)
+        self.hud = PointerGuideView(style: style)
         super.init(frame: .zero)
 
         wantsLayer = true
@@ -90,7 +82,7 @@ final class GesturePreviewView: NSView {
         self.style = style
         hud.apply(style)
         destination.apply(style)
-        // A ring that just changed size has a new frame, and the tile it points
+        // A guide that just changed size has a new frame, and the tile it points
         // at may have changed with the trigger distance.
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -101,8 +93,8 @@ final class GesturePreviewView: NSView {
         guard stage.layer != nil else { return }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = self.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            // Deliberately mid-dark in both themes: the ring's unlit segments are
-            // white at 22%, so a pale desktop here would hide them.
+            // Deliberately mid-dark in both themes: the guide's glass and
+            // hairlines are white-on-dark, so a pale desktop here would hide them.
             let top = isDark ? NSColor(srgbRed: 0.23, green: 0.24, blue: 0.27, alpha: 1)
                              : NSColor(srgbRed: 0.53, green: 0.55, blue: 0.59, alpha: 1)
             let bottom = isDark ? NSColor(srgbRed: 0.16, green: 0.17, blue: 0.19, alpha: 1)
@@ -153,7 +145,7 @@ final class GesturePreviewView: NSView {
                                       width: stubSize.width, height: stubSize.height)
         CATransaction.commit()
 
-        let size = RadialHUDView.preferredSize(for: style)
+        let size = PointerGuideView.preferredSize(for: style)
         hud.frame = NSRect(x: (stage.bounds.width - size.width) / 2,
                            y: (stage.bounds.height - size.height) / 2,
                            width: size.width, height: size.height)
@@ -175,7 +167,7 @@ final class GesturePreviewView: NSView {
         CATransaction.setDisableActions(true)
         destination.frame = rect
         destination.isHidden = !style.showPreview
-        hud.isHidden = !style.showRing
+        hud.isHidden = !style.showGuide
         CATransaction.commit()
     }
 

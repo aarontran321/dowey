@@ -7,7 +7,7 @@
 //
 //  The stock grouped Form made the window read as System Settings rather than
 //  as Dowey, and its controls draw in the system accent, which macOS greys out
-//  whenever the window is not key. Everything here draws in the ring's tint
+//  whenever the window is not key. Everything here draws in the guide's tint
 //  instead, carried in the environment, so the window wears the color the user
 //  picked and keeps it while it sits behind another app.
 //
@@ -21,7 +21,7 @@ private struct DoweyTintKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The ring's color. Set once at the root of the settings window.
+    /// The guide's color. Set once at the root of the settings window.
     var doweyTint: Color {
         get { self[DoweyTintKey.self] }
         set { self[DoweyTintKey.self] = newValue }
@@ -72,7 +72,7 @@ enum DoweyPalette {
 
 // MARK: - Section header
 
-/// Small tracked capitals, the same voice as RING DESIGN in the left column,
+/// Small tracked capitals, the same voice as GUIDE in the left column,
 /// so both halves of the window read as one design.
 struct SectionHeader: View {
     let title: String
@@ -145,7 +145,7 @@ struct ControlRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(title).font(.system(size: 13))
+            Text(title).font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 8)
             trailing
         }
@@ -205,7 +205,7 @@ struct MoreOptions<Content: View>: View {
 
 // MARK: - Slider
 
-/// A thin track filled in the ring's tint, with a white knob that swells under
+/// A thin track filled in the guide's tint, with a white knob that swells under
 /// the pointer.
 ///
 /// VoiceOver and keyboard users get a real `Slider` through the accessibility
@@ -271,7 +271,7 @@ struct DoweySlider: View {
 
 // MARK: - Switch
 
-/// A capsule that fills with the ring's tint when on. Drawn
+/// A capsule that fills with the guide's tint when on. Drawn
 /// rather than system, so it keeps its color when the window is not key.
 struct DoweySwitchStyle: ToggleStyle {
 
@@ -287,7 +287,7 @@ struct DoweySwitchStyle: ToggleStyle {
 
         var body: some View {
             HStack(spacing: 12) {
-                configuration.label.font(.system(size: 13))
+                configuration.label.font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 8)
                 Button {
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {

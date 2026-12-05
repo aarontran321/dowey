@@ -76,7 +76,7 @@ final class GlobeShortcuts {
     private var actedThisHold = false
 
     /// Called before the keyboard acts — a snap, a pick, or entering Pick —
-    /// so the gesture steps aside: Globe is already down, so its ring is on
+    /// so the gesture steps aside: Globe is already down, so its guide is on
     /// screen and would otherwise maximize on release.
     var willAct: (() -> Void)?
 
@@ -100,7 +100,7 @@ final class GlobeShortcuts {
     /// the gesture's trigger too, so a modifier change on the system wakes
     /// Dowey once rather than once per listener. Delivered on a later
     /// main-queue turn: the tap returns at once and no modifier waits on the
-    /// ring being drawn.
+    /// guide being drawn.
     var globeChanged: ((Bool) -> Void)?
 
     var isRunning: Bool { trigger != nil && keyTap != nil }
@@ -253,7 +253,7 @@ final class GlobeShortcuts {
             // Off the tap's callback: the AX calls can take up to a second on
             // a hung app, and every keystroke on the system waits for this
             // function to return.
-            DispatchQueue.main.async { [weak self] in self?.snap(to: target) }
+            DispatchQueue.main.async { [weak self] in self?.snap(to: target, pushing: arrow.direction) }
             return nil
 
         default:
@@ -261,15 +261,29 @@ final class GlobeShortcuts {
         }
     }
 
-    private func snap(to target: SnapTarget) {
+    /// `direction` is the single arrow pressed, if that's what this is. When
+    /// the window is already at `target`, it moves on to the next display
+    /// that way instead (see `DisplayHop`). Corners never do.
+    private func snap(to target: SnapTarget, pushing direction: Direction? = nil) {
         willAct?()
         actedThisHold = true
         // The window's own screen, not the cursor's: a keyboard shortcut has
-        // no pointer in it, and the window should not jump displays.
+        // no pointer in it, and the window changes displays only when pushed.
         // Looked up once and handed to the engine, which would otherwise ask
         // the app for its focused window a second time.
         let window = selected ?? WindowEngine.focusedWindow()
-        let anchor = window.flatMap(Self.center(of:)) ?? NSEvent.mouseLocation
+        let frame = window.flatMap(WindowEngine.frame(of:)).map(WindowEngine.cocoaToAccessibility)
+        var target = target
+        var anchor = frame.map { CGPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
+        // Skipped outright on a single display, which is most Macs most of the time.
+        if let direction, let frame, NSScreen.screens.count > 1 {
+            let screens = NSScreen.screens.map { DisplayHop.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+            if let hop = DisplayHop.destination(window: frame, target: target, toward: direction, screens: screens) {
+                target = hop.target
+                let destination = screens[hop.screen].frame
+                anchor = CGPoint(x: destination.midX, y: destination.midY)
+            }
+        }
         WindowEngine.snap(target, at: anchor, window: window) { [weak self] result in
             switch result {
             case .success(let frame):
@@ -424,12 +438,6 @@ extension GlobeShortcuts {
         releaseWatchdog = nil
         mode = nil
         overlay.hide()
-    }
-
-    fileprivate static func center(of window: AXUIElement) -> CGPoint? {
-        guard let frame = WindowEngine.frame(of: window) else { return nil }
-        let cocoa = WindowEngine.cocoaToAccessibility(frame)
-        return CGPoint(x: cocoa.midX, y: cocoa.midY)
     }
 }
 

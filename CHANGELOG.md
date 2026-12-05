@@ -8,6 +8,25 @@ bump.
 
 ## [Unreleased]
 
+### Changed
+- **The ring is gone: Dowey shows a screen map.** Holding 🌐 now shows a
+  small outline of your screen at the pointer, with the part the window will
+  fill lit in your color. It's the only design: Segments, Halo, Dots and the
+  ring's Thickness setting are removed. Color, size, trigger distance, the
+  destination settings and Screen Map's corner radius carry over.
+- **A new logo.** The app icon and menu bar icon are now a screen with its
+  left half lifted off.
+- **A simpler Look tab.** The Ring tab is now **Look**: one centered column
+  with the live preview on top, like Shortcuts and General, and it fits a
+  much narrower window.
+
+### Added
+- **Push a window onto the next display.** Press 🌐 + an arrow on a window
+  that is already there, like 🌐 + ← on a left half, and it moves to the
+  display that way, landing on the half that faces the edge it crossed. Keep
+  pressing to walk it across: the next ← takes it to that display's left half,
+  and the one after on to the next display. With one display nothing changes.
+
 ### Security
 - **Release builds can no longer be attached to by a debugger.** Earlier
   builds carried the `get-task-allow` entitlement, which let another program

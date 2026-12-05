@@ -261,25 +261,129 @@ enum WindowNavigation {
     static func ranked(from current: CGRect,
                        toward direction: Direction,
                        among candidates: [CGRect]) -> [Int] {
-        let origin = CGPoint(x: current.midX, y: current.midY)
-
         let scored: [(index: Int, score: CGFloat)] = candidates.enumerated().compactMap { index, rect in
-            let dx = rect.midX - origin.x
-            let dy = rect.midY - origin.y
-            let ahead: CGFloat
-            let aside: CGFloat
-            switch direction {
-            case .right: ahead = dx;  aside = abs(dy)
-            case .left:  ahead = -dx; aside = abs(dy)
-            case .down:  ahead = dy;  aside = abs(dx)
-            case .up:    ahead = -dy; aside = abs(dx)
-            }
-            guard ahead > 1, aside <= ahead * 2 else { return nil }
-            return (index, ahead + aside * 2)
+            score(of: rect, from: current, toward: direction).map { (index, $0) }
         }
 
         // Ties go to the earlier candidate: callers pass windows front to
         // back, so of two equally placed windows the one you can see wins.
         return scored.sorted { ($0.score, $0.index) < ($1.score, $1.index) }.map(\.index)
+    }
+
+    /// How far `rect` is from `current` going `direction`, lower is nearer,
+    /// or nil when it doesn't lie that way. The one rule behind `ranked`.
+    @inline(__always)
+    static func score(of rect: CGRect, from current: CGRect, toward direction: Direction) -> CGFloat? {
+        let dx = rect.midX - current.midX
+        let dy = rect.midY - current.midY
+        let ahead: CGFloat
+        let aside: CGFloat
+        switch direction {
+        case .right: ahead = dx;  aside = abs(dy)
+        case .left:  ahead = -dx; aside = abs(dy)
+        case .down:  ahead = dy;  aside = abs(dx)
+        case .up:    ahead = -dy; aside = abs(dx)
+        }
+        guard ahead > 1, aside <= ahead * 2 else { return nil }
+        return ahead + aside * 2
+    }
+}
+
+// MARK: - Moving to the next display
+
+extension Zone {
+    /// The same zone seen from across the edge an arrow pushes through: going
+    /// left, a left half lands as the neighbor's right half, so the window
+    /// keeps hugging the edge it crossed. Zones on neither side of that edge
+    /// stay as they are.
+    func mirrored(across direction: Direction) -> Zone {
+        if direction.isVertical {
+            switch self {
+            case .top:         return .bottom
+            case .bottom:      return .top
+            case .topLeft:     return .bottomLeft
+            case .bottomLeft:  return .topLeft
+            case .topRight:    return .bottomRight
+            case .bottomRight: return .topRight
+            default:           return self
+            }
+        }
+        switch self {
+        case .left:        return .right
+        case .right:       return .left
+        case .topLeft:     return .topRight
+        case .topRight:    return .topLeft
+        case .bottomLeft:  return .bottomRight
+        case .bottomRight: return .bottomLeft
+        default:           return self
+        }
+    }
+}
+
+extension SnapTarget {
+    func mirrored(across direction: Direction) -> SnapTarget {
+        guard case .zone(let zone) = self else { return self }
+        return .zone(zone.mirrored(across: direction))
+    }
+}
+
+/// 🌐 + arrow on a window that is already where that arrow puts it pushes the
+/// window onto the next display that way. Pressing it again keeps walking:
+/// ← on a left half lands on the right half of the display to the left, the
+/// next ← takes it to that display's left half, and the one after that on to
+/// the next display.
+///
+/// Everything here is Cocoa space (bottom-left origin, y-up), the same as
+/// `NSScreen.frame` and `visibleFrame`.
+enum DisplayHop {
+
+    /// How far each edge may be from the zone and still count as "already
+    /// there". Generous, because apps with a minimum size or resize steps
+    /// (terminals, some editors) never land on a zone exactly.
+    static let tolerance: CGFloat = 20
+
+    struct Screen {
+        let frame: CGRect
+        let visibleFrame: CGRect
+    }
+
+    /// Where `window` should go instead of `target` when `direction` was
+    /// pressed, or nil to snap as usual: the window isn't at `target` yet, or
+    /// there is no display that way.
+    static func destination(window: CGRect,
+                            target: SnapTarget,
+                            toward direction: Direction,
+                            screens: [Screen]) -> (screen: Int, target: SnapTarget)? {
+        // Cheapest test first: with one display there is nowhere to go.
+        guard screens.count > 1 else { return nil }
+        let center = CGPoint(x: window.midX, y: window.midY)
+        guard let here = screens.firstIndex(where: { $0.frame.contains(center) }),
+              window.isWithin(tolerance, of: target.rect(in: screens[here].visibleFrame)) else { return nil }
+
+        // WindowNavigation is y-down, where up is a smaller y; here it's larger.
+        let yDown: Direction
+        switch direction {
+        case .up:   yDown = .down
+        case .down: yDown = .up
+        default:    yDown = direction
+        }
+        // One pass, no allocations: the nearest display that way, by the same
+        // rule the keyboard uses to pick a window. Ties go to the earlier one.
+        let from = screens[here].frame
+        var best: (index: Int, score: CGFloat)?
+        for index in screens.indices where index != here {
+            guard let score = WindowNavigation.score(of: screens[index].frame, from: from, toward: yDown),
+                  score < (best?.score ?? .infinity) else { continue }
+            best = (index, score)
+        }
+        guard let best else { return nil }
+        return (best.index, target.mirrored(across: direction))
+    }
+}
+
+private extension CGRect {
+    func isWithin(_ tolerance: CGFloat, of other: CGRect) -> Bool {
+        abs(minX - other.minX) <= tolerance && abs(maxX - other.maxX) <= tolerance
+            && abs(minY - other.minY) <= tolerance && abs(maxY - other.maxY) <= tolerance
     }
 }

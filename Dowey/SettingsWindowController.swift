@@ -32,15 +32,15 @@ private final class SettingsWindow: NSWindow {
 /// Which tab the window is showing. Owned by the controller, because the
 /// toolbar that switches tabs is AppKit's and the pages are SwiftUI's.
 final class SettingsNavigation: ObservableObject {
-    @Published var tab: SettingsTab = .ring
+    @Published var tab: SettingsTab = .look
 }
 
 enum SettingsTab: String, CaseIterable {
-    case ring, shortcuts, general
+    case look, shortcuts, general
 
     var title: String {
         switch self {
-        case .ring:      return "Ring"
+        case .look:      return "Look"
         case .shortcuts: return "Shortcuts"
         case .general:   return "General"
         }
@@ -48,7 +48,7 @@ enum SettingsTab: String, CaseIterable {
 
     var symbolName: String {
         switch self {
-        case .ring:      return "circle.circle"
+        case .look:      return "rectangle.lefthalf.inset.filled"
         case .shortcuts: return "globe"
         case .general:   return "gearshape"
         }
@@ -63,7 +63,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     private let navigation = SettingsNavigation()
 
-    private static let defaultContentSize = NSSize(width: 1060, height: 720)
+    private static let defaultContentSize = NSSize(width: 960, height: 660)
 
     private init() {
         super.init(window: nil)
@@ -154,7 +154,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         window.center()
         // Restores the size and position from the last visit, which is what
         // makes tearing the window down invisible to the user.
-        window.setFrameAutosaveName("DoweySettings")
+        // Renamed in 1.6.5, when the Look tab lost its design gallery: a frame
+        // saved for the old page would open wider than it needs.
+        window.setFrameAutosaveName("DoweySettingsWindow")
         // A frame saved by a build that let the hosting view dictate the size
         // can be taller than the display; AppKit restores it verbatim, so an
         // upgrade would inherit an unusable window. Trimming such a frame to

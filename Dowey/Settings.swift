@@ -21,95 +21,31 @@ import ServiceManagement
 /// one of these instead of the store itself so nothing in the drawing code has
 /// to know about UserDefaults, SwiftUI or Combine.
 struct Style: Equatable {
-    var design: RingDesign
-    /// The value of the one slider that is unique to `design` — segment gap,
-    /// dot size, glow radius and so on. One number, because a design that needs
-    /// two dials to look right is a design that has not been decided yet.
-    var detail: CGFloat
     var tint: NSColor
-    var ringRadius: CGFloat
-    var ringThickness: CGFloat
-    var showRing: Bool
+    /// Half the width of the screen map drawn at the pointer.
+    var guideSize: CGFloat
+    /// Corner radius of the screen map.
+    var guideCorners: CGFloat
+    var showGuide: Bool
     var showPreview: Bool
     var previewOpacity: CGFloat
     var previewCornerRadius: CGFloat
     var previewUsesTint: Bool
     var triggerDistance: CGFloat
-    /// Carried in the snapshot so a layout change invalidates the drawn ring
+    /// Carried in the snapshot so a layout change invalidates the drawn map
     /// the same way any other style change does.
     var zoneLayout: ZoneLayout
 
-    static let `default` = Style(design: .segments,
-                                 detail: RingDesign.segments.detail.value,
-                                 tint: .controlAccentColor,
-                                      ringRadius: 52,
-                                      ringThickness: 5,
-                                      showRing: true,
-                                      showPreview: true,
-                                      previewOpacity: 0.82,
-                                      previewCornerRadius: 10,
-                                      previewUsesTint: false,
-                                      triggerDistance: ZoneMath.defaultDeadzoneRadius,
-                                      zoneLayout: .six)
-
-    /// Stroke width of a lit segment. Derived rather than stored so the two
-    /// widths can never drift apart.
-    var activeRingThickness: CGFloat { ringThickness + 2 }
-
-    /// A scaled-down copy for the design gallery's thumbnails. Lengths shrink
-    /// with the radius; angles and opacities do not, because they are not
-    /// lengths.
-    func miniature(radius: CGFloat = 22) -> Style {
-        let factor = radius / ringRadius
-        var mini = self
-        mini.ringRadius = radius
-        mini.ringThickness = max(1.5, ringThickness * factor)
-        mini.triggerDistance = max(5, triggerDistance * factor)
-        switch design {
-        case .dots, .map, .halo: mini.detail = max(1, detail * factor)
-        case .segments:          break
-        }
-        return mini
-    }
-}
-
-// MARK: - Ring design
-
-/// How the ring draws itself. Every design answers the same two questions —
-/// which direction is live, and is the maximize target selected —
-/// and each one carries a single parameter of its own.
-enum RingDesign: String, CaseIterable, Identifiable {
-    case segments, halo, dots, map
-
-    var id: String { rawValue }
-
-    var name: String {
-        switch self {
-        case .segments: return "Segments"
-        case .dots:     return "Dots"
-        case .map:      return "Screen Map"
-        case .halo:     return "Halo"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .segments: return "One arc per direction. The one you are pointing at lights up and thickens."
-        case .dots:     return "A dot per direction. The live one swells and fills. The quietest design."
-        case .map:      return "A miniature screen at the cursor with the destination tile lit."
-        case .halo:     return "A hairline circle; the live arc glows."
-        }
-    }
-
-    /// The design's own slider: what to call it, its bounds, and its default.
-    var detail: (label: String, range: ClosedRange<Double>, value: Double) {
-        switch self {
-        case .segments: return ("Segment gap", 0...12, 4)
-        case .dots:     return ("Dot size", 3...12, 5)
-        case .map:      return ("Map corners", 0...16, 7)
-        case .halo:     return ("Glow", 0...18, 14)
-        }
-    }
+    static let `default` = Style(tint: .controlAccentColor,
+                                 guideSize: 52,
+                                 guideCorners: 7,
+                                 showGuide: true,
+                                 showPreview: true,
+                                 previewOpacity: 0.82,
+                                 previewCornerRadius: 10,
+                                 previewUsesTint: false,
+                                 triggerDistance: ZoneMath.defaultDeadzoneRadius,
+                                 zoneLayout: .six)
 }
 
 // MARK: - Tint
@@ -218,14 +154,15 @@ final class Settings: ObservableObject {
     private let defaults: UserDefaults
 
     private enum Key {
-        static let design = "ringDesign"
-        /// Per-design detail values, keyed by `RingDesign.rawValue`, so switching
-        /// designs and switching back remembers how each one was tuned.
-        static let details = "ringDetails"
+        /// Before 1.6.5 there were several ring designs, each with a tuning
+        /// value of its own; Screen Map's was its corner radius, and it is
+        /// read back as `guideCorners` so a map someone tuned keeps its look.
+        static let legacyDesignDetails = "ringDetails"
+        static let guideCorners = "guideCorners"
         static let tint = "tint"
-        static let ringRadius = "ringRadius"
-        static let ringThickness = "ringThickness"
-        static let showRing = "showRing"
+        /// Stored under its pre-1.6.5 name, so a size chosen for the ring carries over.
+        static let guideSize = "ringRadius"
+        static let showGuide = "showRing"
         static let showPreview = "showPreview"
         static let previewOpacity = "previewOpacity"
         static let previewCornerRadius = "previewCornerRadius"
@@ -247,8 +184,8 @@ final class Settings: ObservableObject {
     /// Slider bounds, kept next to the store so the settings window and any
     /// clamping on load read the same numbers.
     enum Range {
-        static let ringRadius: ClosedRange<Double> = 32...84
-        static let ringThickness: ClosedRange<Double> = 2...10
+        static let guideSize: ClosedRange<Double> = 32...84
+        static let guideCorners: ClosedRange<Double> = 0...16
         static let previewOpacity: ClosedRange<Double> = 0.1...1
         static let previewCornerRadius: ClosedRange<Double> = 0...28
         static let triggerDistance: ClosedRange<Double> = 8...48
@@ -256,33 +193,18 @@ final class Settings: ObservableObject {
 
     // MARK: Stored settings
 
-    @Published var design: RingDesign { didSet { commit(design.rawValue, Key.design) } }
-
-    private var details: [String: Double] { didSet { commit(details, Key.details) } }
-
-    /// The selected design's own parameter. Reading falls back to that design's
-    /// default, so a design that has never been touched still looks right.
-    var detail: Double {
-        get { details[design.rawValue] ?? design.detail.value }
-        set {
-            objectWillChange.send()
-            details[design.rawValue] = min(max(newValue, design.detail.range.lowerBound),
-                                           design.detail.range.upperBound)
-        }
-    }
-
     /// Either a `Tint` raw value or an `#RRGGBB` string from the custom well.
     @Published var tint: String { didSet { commit(tint, Key.tint) } }
 
-    @Published var ringRadius: Double { didSet { commit(ringRadius, Key.ringRadius) } }
-    @Published var ringThickness: Double { didSet { commit(ringThickness, Key.ringThickness) } }
-    @Published var showRing: Bool { didSet { commit(showRing, Key.showRing) } }
+    @Published var guideSize: Double { didSet { commit(guideSize, Key.guideSize) } }
+    @Published var guideCorners: Double { didSet { commit(guideCorners, Key.guideCorners) } }
+    @Published var showGuide: Bool { didSet { commit(showGuide, Key.showGuide) } }
     @Published var showPreview: Bool { didSet { commit(showPreview, Key.showPreview) } }
     @Published var previewOpacity: Double { didSet { commit(previewOpacity, Key.previewOpacity) } }
     @Published var previewCornerRadius: Double { didSet { commit(previewCornerRadius, Key.previewCornerRadius) } }
     @Published var previewUsesTint: Bool { didSet { commit(previewUsesTint, Key.previewUsesTint) } }
 
-    /// Add Top and Bottom to the default six-zone ring. Pushed into ZoneMath
+    /// Add Top and Bottom to the default six zones. Pushed into ZoneMath
     /// for the same reason as `triggerDistance`: the geometry layer stays free
     /// of UserDefaults.
     @Published var eightZones: Bool {
@@ -346,18 +268,18 @@ final class Settings: ObservableObject {
         self.defaults = defaults
 
         let d = Style.default
-        design = RingDesign(rawValue: defaults.string(forKey: Key.design) ?? "") ?? d.design
-        // Tuning saved for a design that has since been removed (Wedges, Blade)
-        // is dropped, or it would keep Restore Defaults lit with nothing to reset.
-        details = (defaults.dictionary(forKey: Key.details) as? [String: Double] ?? [:])
-            .filter { RingDesign(rawValue: $0.key) != nil }
         tint = defaults.string(forKey: Key.tint) ?? Tint.system.rawValue
-        ringRadius = Settings.read(defaults, Key.ringRadius, Double(d.ringRadius), Range.ringRadius)
-        ringThickness = Settings.read(defaults, Key.ringThickness, Double(d.ringThickness), Range.ringThickness)
+        guideSize = Settings.read(defaults, Key.guideSize, Double(d.guideSize), Range.guideSize)
+        if defaults.object(forKey: Key.guideCorners) == nil,
+           let legacy = (defaults.dictionary(forKey: Key.legacyDesignDetails) as? [String: Double])?["map"] {
+            guideCorners = min(max(legacy, Range.guideCorners.lowerBound), Range.guideCorners.upperBound)
+        } else {
+            guideCorners = Settings.read(defaults, Key.guideCorners, Double(d.guideCorners), Range.guideCorners)
+        }
         previewOpacity = Settings.read(defaults, Key.previewOpacity, Double(d.previewOpacity), Range.previewOpacity)
         previewCornerRadius = Settings.read(defaults, Key.previewCornerRadius, Double(d.previewCornerRadius), Range.previewCornerRadius)
         triggerDistance = Settings.read(defaults, Key.triggerDistance, Double(d.triggerDistance), Range.triggerDistance)
-        showRing = defaults.object(forKey: Key.showRing) as? Bool ?? d.showRing
+        showGuide = defaults.object(forKey: Key.showGuide) as? Bool ?? d.showGuide
         showPreview = defaults.object(forKey: Key.showPreview) as? Bool ?? d.showPreview
         previewUsesTint = defaults.object(forKey: Key.previewUsesTint) as? Bool ?? d.previewUsesTint
         if let stored = defaults.object(forKey: Key.eightZones) as? Bool {
@@ -378,7 +300,7 @@ final class Settings: ObservableObject {
     }
 
     /// Missing keys fall back to the default; out-of-range ones are clamped, so
-    /// a hand-edited plist can never produce a ring that cannot be drawn.
+    /// a hand-edited plist can never produce a guide that cannot be drawn.
     private static func read(_ defaults: UserDefaults, _ key: String,
                              _ fallback: Double, _ range: ClosedRange<Double>) -> Double {
         guard defaults.object(forKey: key) != nil else { return fallback }
@@ -392,31 +314,16 @@ final class Settings: ObservableObject {
     // MARK: Derived
 
     var style: Style {
-        Style(design: design,
-              detail: CGFloat(detail),
-              tint: tintColor,
-                   ringRadius: CGFloat(ringRadius),
-                   ringThickness: CGFloat(ringThickness),
-                   showRing: showRing,
+        Style(tint: tintColor,
+                   guideSize: CGFloat(guideSize),
+                   guideCorners: CGFloat(guideCorners),
+                   showGuide: showGuide,
                    showPreview: showPreview,
                    previewOpacity: CGFloat(previewOpacity),
                    previewCornerRadius: CGFloat(previewCornerRadius),
                    previewUsesTint: previewUsesTint,
                    triggerDistance: CGFloat(triggerDistance),
                    zoneLayout: eightZones ? .eight : .six)
-    }
-
-    /// The detail value a design is tuned to, whether or not it is selected.
-    func detail(for design: RingDesign) -> Double {
-        details[design.rawValue] ?? design.detail.value
-    }
-
-    /// The current style as that design would draw it — what the gallery shows.
-    func style(for design: RingDesign) -> Style {
-        var s = style
-        s.design = design
-        s.detail = CGFloat(detail(for: design))
-        return s
     }
 
     /// `nil` when the stored tint is a custom hex rather than one of the swatches.
@@ -432,12 +339,10 @@ final class Settings: ObservableObject {
 
     func resetToDefaults() {
         let d = Style.default
-        design = d.design
-        details = [:]
         tint = Tint.system.rawValue
-        ringRadius = Double(d.ringRadius)
-        ringThickness = Double(d.ringThickness)
-        showRing = d.showRing
+        guideSize = Double(d.guideSize)
+        guideCorners = Double(d.guideCorners)
+        showGuide = d.showGuide
         showPreview = d.showPreview
         previewOpacity = Double(d.previewOpacity)
         previewCornerRadius = Double(d.previewCornerRadius)
@@ -446,7 +351,7 @@ final class Settings: ObservableObject {
         eightZones = (d.zoneLayout == .eight)
     }
 
-    var isDefault: Bool { style == .default && selectedTint == .system && details.isEmpty }
+    var isDefault: Bool { style == .default && selectedTint == .system }
 
     // MARK: Login item
 
