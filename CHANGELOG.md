@@ -6,7 +6,7 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
-## [Unreleased]
+## [1.6.5] — 2026-12-05
 
 ### Changed
 - **The ring is gone: Dowey shows a screen map.** Holding 🌐 now shows a
