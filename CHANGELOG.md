@@ -8,6 +8,15 @@ bump.
 
 ## [Unreleased]
 
+### Security
+- **Release builds can no longer be attached to by a debugger.** Earlier
+  builds carried the `get-task-allow` entitlement, which let another program
+  running as you attach to Dowey and act with its Accessibility access.
+- **Releases are checked before they ship.** A release is now built from
+  scratch, only from a commit that passed CI, and refused unless it is signed
+  by the right team, uses the hardened runtime and carries no debugging
+  entitlement. Each release also publishes a SHA-256 checksum of its zip.
+
 ### Performance
 - **The update check no longer leaves memory behind.** It now uses its own
   short-lived connection and hands freed memory back to the system when it

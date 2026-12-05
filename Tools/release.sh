@@ -9,10 +9,12 @@
 # Day to day, just commit to main and add a line under "## [Unreleased]" in
 # CHANGELOG.md. Run this when you want people to get what has piled up.
 #
-# What it does: checks the tree, runs the tests, sets MARKETING_VERSION, turns
-# [Unreleased] into the dated version heading, builds and signs Release, zips
-# it into dist/, commits, tags, pushes, publishes the GitHub release, and
-# installs the new build into /Applications.
+# What it does: checks the tree and that CI passed on this commit, runs the
+# tests, sets MARKETING_VERSION, turns [Unreleased] into the dated version
+# heading, builds and signs Release from scratch, checks the signature and
+# hardening of what was built, zips it into dist/ with a SHA-256 checksum,
+# keeps the dSYM for crash reports, commits, tags, pushes, publishes the
+# GitHub release, and installs the new build into /Applications.
 
 set -euo pipefail
 
@@ -35,6 +37,13 @@ git fetch -q origin main
    "$(git merge-base HEAD origin/main)" == "$(git rev-parse origin/main)" ]] \
     || die "origin/main has commits you do not; pull first"
 gh auth status >/dev/null 2>&1 || die "gh is not signed in"
+
+# Only ship a commit GitHub has built and tested on a clean machine.
+HEAD_SHA="$(git rev-parse HEAD)"
+[[ "$HEAD_SHA" == "$(git rev-parse origin/main)" ]] || die "push main first so CI can run on it"
+CI="$(gh run list -R "$REPO" --workflow CI --commit "$HEAD_SHA" --json status,conclusion \
+      --jq 'map(select(.status == "completed")) | .[0].conclusion // "none"')"
+[[ "$CI" == "success" ]] || die "CI has not passed on $HEAD_SHA (latest: $CI); wait for it or fix it"
 
 CURRENT="$(grep -m1 'MARKETING_VERSION = ' "$PBXPROJ" | sed -E 's/.*= ([0-9.]+);/\1/')"
 IFS=. read -r MAJ MIN PAT <<<"$CURRENT"
@@ -66,20 +75,48 @@ xcodebuild -project Dowey.xcodeproj -scheme Dowey -configuration Debug \
 sed -i '' "s/MARKETING_VERSION = $CURRENT;/MARKETING_VERSION = $VERSION;/" "$PBXPROJ"
 sed -i '' "s/^## \[Unreleased\]\$/## [$VERSION] — $(date +%Y-%m-%d)/" CHANGELOG.md
 
+# From scratch every time, so nothing left over from an earlier build ships.
+rm -rf build/release
 xcodebuild -project Dowey.xcodeproj -scheme Dowey -configuration Release \
-    -derivedDataPath build DEVELOPMENT_TEAM="$TEAM" -quiet \
+    -derivedDataPath build/release DEVELOPMENT_TEAM="$TEAM" -quiet \
     || { git checkout -- "$PBXPROJ" CHANGELOG.md; die "release build failed"; }
 
-APP="build/Build/Products/Release/Dowey.app"
+PRODUCTS="build/release/Build/Products/Release"
+APP="$PRODUCTS/Dowey.app"
+undo() { git checkout -- "$PBXPROJ" CHANGELOG.md; die "$*"; }
+
 BUILT="$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)"
-[[ "$BUILT" == "$VERSION" ]] || die "built app reports $BUILT, expected $VERSION"
-codesign --verify --deep --strict "$APP" || die "signature does not verify"
+[[ "$BUILT" == "$VERSION" ]] || undo "built app reports $BUILT, expected $VERSION"
+
+# What every user's copy relies on. The auto-updater refuses anything that
+# fails the same requirement, so a release that slips here strands people.
+codesign --verify --deep --strict "$APP" || undo "signature does not verify"
+SIGNING="$(codesign -dvv "$APP" 2>&1)"
+grep -q "^TeamIdentifier=$TEAM\$" <<<"$SIGNING" || undo "not signed by team $TEAM"
+grep -qE '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<<"$SIGNING" \
+    || undo "hardened runtime is off"
+# get-task-allow lets any process of the same user attach a debugger, which
+# for an app holding Accessibility access is a way to borrow that access.
+if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q 'get-task-allow'; then
+    undo "build carries the get-task-allow debugging entitlement"
+fi
 
 mkdir -p dist
 ZIP="dist/Dowey-$VERSION.zip"
+SUM="$ZIP.sha256"
 NOTES="dist/release-notes-$VERSION.md"
-rm -f "$ZIP"
+rm -f "$ZIP" "$SUM"
 ditto -c -k --keepParent "$APP" "$ZIP"
+(cd dist && shasum -a 256 "$(basename "$ZIP")") > "$SUM"
+
+# Check the zip people download, not just the app it was made from.
+CHECK="$(mktemp -d)"
+ditto -x -k "$ZIP" "$CHECK"
+codesign --verify --deep --strict "$CHECK/Dowey.app" || { rm -rf "$CHECK"; undo "zipped app does not verify"; }
+rm -rf "$CHECK"
+
+# Symbols for reading crash reports from this exact build. Kept locally only.
+ditto -c -k --keepParent "$PRODUCTS/Dowey.app.dSYM" "dist/Dowey-$VERSION.dSYM.zip"
 if [[ -n "$SUMMARY" ]]; then
     printf '%s\n\n%s\n' "$SUMMARY" "$NOTES_BODY" > "$NOTES"
 else
@@ -105,7 +142,7 @@ fi
 git tag -a "$TAG" -m "$TITLE"
 git push -q origin main
 git push -q origin "$TAG"
-gh release create "$TAG" "$ZIP" -R "$REPO" -t "$TITLE" -F "$NOTES"
+gh release create "$TAG" "$ZIP" "$SUM" -R "$REPO" -t "$TITLE" -F "$NOTES"
 
 # --- Install locally -------------------------------------------------------
 

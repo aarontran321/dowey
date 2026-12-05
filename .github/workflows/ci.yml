@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The token can read the repository and nothing else. Nothing here publishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -16,7 +20,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to a full commit, not a tag that can be moved.
+      # Dependabot proposes updates (.github/dependabot.yml).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Xcode version
         run: xcodebuild -version
@@ -30,15 +38,29 @@ jobs:
             test -quiet
 
       # Catches anything that only breaks under the Release configuration.
-      # Unsigned: signing and publishing stay in Tools/release.sh.
-      - name: Build Release (unsigned)
+      # Signed ad hoc, since CI holds no certificate: signing and publishing
+      # stay in Tools/release.sh.
+      - name: Build Release
         run: |
           xcodebuild -project Dowey.xcodeproj -scheme Dowey -configuration Release \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+            -derivedDataPath build/release CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM= build -quiet
+
+      # The same hardening Tools/release.sh insists on before it publishes.
+      - name: Check Release hardening
+        run: |
+          APP=build/release/Build/Products/Release/Dowey.app
+          codesign --verify --deep --strict "$APP"
+          codesign -dvv "$APP" 2>&1 | grep -qE '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' \
+            || { echo "::error::hardened runtime is off"; exit 1; }
+          if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q get-task-allow; then
+            echo "::error::Release build carries the get-task-allow debugging entitlement"; exit 1
+          fi
+          echo "Release build is hardened"
 
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TestResults
           path: build/TestResults.xcresult
