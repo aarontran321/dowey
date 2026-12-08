@@ -23,6 +23,8 @@ bump.
   than whichever one has the active window.
 - **The lit part of the screen map stays inside its outline** at small sizes
   with round corners.
+- **No more gap down the middle of the Look tab.** The desktop showed through a
+  thin line between the two columns.
 
 ## [1.6.5] — 2026-12-05
 

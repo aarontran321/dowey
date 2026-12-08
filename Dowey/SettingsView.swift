@@ -43,18 +43,17 @@ struct SettingsView: View {
     }
 
     /// Two even columns: what it looks like on the left, the knobs on the
-    /// right. Each column paints its own material, so the two backgrounds
-    /// always meet exactly at the divider, at any window width.
+    /// right. The window itself is clear, so the base material runs under both
+    /// columns: anything left uncovered between them would show the desktop.
     private var look: some View {
         HStack(spacing: 0) {
             stage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { VisualEffect(material: .contentBackground).ignoresSafeArea() }
-            Divider().ignoresSafeArea()
             form
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { ControlsCanvas().ignoresSafeArea() }
         }
+        .background { VisualEffect(material: .contentBackground).ignoresSafeArea() }
     }
 
     // MARK: - Left: the preview
