@@ -6,6 +6,26 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
+## [Unreleased]
+
+### Added
+- **A welcome on first launch.** Settings opens by itself the first time, with a
+  short note on where Dowey lives and how to snap a window. Updating from an
+  earlier version doesn't show it.
+
+### Changed
+- **A new Settings window in Liquid Glass.** The live preview now fills the
+  window, with the settings and tabs floating over it as glass. Every Look
+  setting fits without scrolling. The window is dark and takes its color from
+  whatever is behind it, your wallpaper included. Before
+  macOS 26 the same layout uses the standard frosted material.
+- **Pointing at a shortcut shows where it sends the window**, on the preview.
+- **Dowey is in the Dock and ⌘-Tab while Settings is open**, so you can get back
+  to the window if it ends up behind others. Closing it makes Dowey menu bar
+  only again.
+- **A smaller app.** Settings uses the system's own switches and sliders instead
+  of hand-drawn ones.
+
 ## [1.6.6] — 2026-12-08
 
 ### Added

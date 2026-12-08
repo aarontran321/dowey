@@ -2,68 +2,20 @@
 //  SettingsWindowController.swift
 //  Dowey
 //
-//  The window around SettingsView: transparent titlebar, vibrant columns,
-//  nothing else. Built on demand and torn down again on close, so an app that
+//  The window around SettingsView: always dark, with a transparent titlebar so
+//  the preview runs edge to edge. Built on demand and torn down again on close, so an app that
 //  is not being configured owns no window and none of SwiftUI's machinery.
+//  Dowey is in the Dock and the app switcher only while this window is open.
 //
 
 import AppKit
 import SwiftUI
 
-/// Dowey has no menu bar of its own (`.accessory` apps get none), so the two
-/// shortcuts people will actually press are handled by the window itself.
-private final class SettingsWindow: NSWindow {
-
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
-            return super.performKeyEquivalent(with: event)
-        }
-        switch event.charactersIgnoringModifiers {
-        case "w": performClose(nil); return true
-        case "q": NSApp.terminate(nil); return true
-        default:  return super.performKeyEquivalent(with: event)
-        }
-    }
-}
-
-/// Which tab the window is showing. Owned by the controller, because the
-/// toolbar that switches tabs is AppKit's and the pages are SwiftUI's.
-final class SettingsNavigation: ObservableObject {
-    @Published var tab: SettingsTab = .look
-}
-
-enum SettingsTab: String, CaseIterable {
-    case look, shortcuts, general
-
-    var title: String {
-        switch self {
-        case .look:      return "Look"
-        case .shortcuts: return "Shortcuts"
-        case .general:   return "General"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .look:      return "rectangle.lefthalf.inset.filled"
-        case .shortcuts: return "globe"
-        case .general:   return "gearshape"
-        }
-    }
-
-    var toolbarIdentifier: NSToolbarItem.Identifier { .init(rawValue) }
-}
-
-final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     static let shared = SettingsWindowController()
 
-    private let navigation = SettingsNavigation()
-
-    private static let defaultContentSize = NSSize(width: 960, height: 660)
+    private static let defaultContentSize = NSSize(width: 900, height: 640)
 
     private init() {
         super.init(window: nil)
@@ -71,11 +23,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// An `.accessory` app is never frontmost on its own — without the activate
-    /// the window would open behind whatever the user was looking at.
+    /// `.regular` is what puts Dowey in the Dock and ⌘-Tab, so a buried window
+    /// can be found again. It comes before the activate so that Dowey's menus
+    /// are in the menu bar when it becomes frontmost. The activate is needed
+    /// because a menu bar app is never frontmost on its own.
     func show() {
+        if NSApp.mainMenu == nil { NSApp.mainMenu = Self.makeMainMenu() }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         if window == nil { window = makeWindow() }
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
         Updater.shared.checkIfDue()
     }
@@ -91,72 +48,91 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// a window the user has dismissed.
     ///
     /// The release is deferred one turn of the run loop so the window is not
-    /// deallocated mid-close.
+    /// deallocated mid-close. If Settings was reopened in that turn, the window
+    /// is in use again and both it and the Dock icon stay.
     func windowWillClose(_ notification: Notification) {
+        Settings.shared.dismissWelcome()
         DispatchQueue.main.async { [weak self] in
-            self?.window?.delegate = nil
-            self?.window = nil
+            guard let self, self.window?.isVisible != true else { return }
+            self.window?.delegate = nil
+            self.window = nil
+            NSApp.setActivationPolicy(.accessory)
         }
     }
 
+    /// The menus macOS shows while Dowey is in the Dock, and what makes ⌘W, ⌘M,
+    /// ⌘H and ⌘Q work. Built the first time Settings opens.
+    private static func makeMainMenu() -> NSMenu {
+        let app = NSMenu(title: "Dowey")
+        app.addItem(withTitle: "About Dowey", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide Dowey", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Quit Dowey", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+
+        let main = NSMenu()
+        for menu in [app, window] {
+            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            main.addItem(item)
+        }
+        return main
+    }
+
     private func makeWindow() -> NSWindow {
-        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: Self.defaultContentSize),
-                                    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                                    backing: .buffered,
-                                    defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.defaultContentSize),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered,
+                              defer: false)
         window.title = "Dowey"
-        // The titlebar keeps its own material. Both columns scroll, and a
-        // transparent titlebar let their content slide straight under the tab
-        // strip with nothing between them; with the material it passes under
-        // frosted glass instead, the way every system settings window does.
-        window.titlebarAppearsTransparent = false
-        // Off: the sliders are drawn in SwiftUI rather than being NSSliders, and
-        // with this on a drag on a knob moved the whole window instead. The
-        // titlebar and tab strip still drag the window.
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        // Dark in both system themes: the guide is white-on-dark, and the glass
+        // is tuned to the dark desktop behind it.
+        window.appearance = NSAppearance(named: .darkAqua)
+        // Empty on purpose. A unified toolbar is what gives the window the
+        // taller titlebar and the rounder corners the glass is fitted to.
+        window.toolbar = NSToolbar(identifier: "DoweySettings")
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        // The preview's backdrop blurs what is behind the window, so the window
+        // must not paint anything of its own underneath it.
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        // Off, so a drag that just misses a slider does not move the window.
+        // The titlebar still drags it.
         window.isMovableByWindowBackground = false
         // The live preview tracks the pointer, and mouse-moved events are only
         // delivered to a window that asks for them.
         window.acceptsMouseMovedEvents = true
-        // The columns split the window evenly, so the minimum is set by the
-        // narrower of the two halves rather than by either one on its own.
-        window.contentMinSize = NSSize(width: SettingsView.Metrics.minWindowWidth, height: 620)
-        window.contentMaxSize = NSSize(width: 1600, height: CGFloat.greatestFiniteMagnitude)
-
-        // The material is the window's background, so the window itself must not
-        // paint one underneath it.
-        window.isOpaque = false
-        window.backgroundColor = .clear
+        window.contentMinSize = NSSize(width: 780, height: 480)
         // ARC owns the window now that the controller drops it on close; the
         // AppKit-era auto-release on close would free it a second time.
         window.isReleasedWhenClosed = false
 
-        // No material here: each column of SettingsView brings its own, so the
-        // sidebar and the content pane read as two surfaces rather than one.
-        let host = NSHostingView(rootView: SettingsView(settings: .shared, navigation: navigation))
+        let host = NSHostingView(rootView: SettingsView(settings: .shared))
         // Without this the hosting view publishes its SwiftUI content size as
         // constraints on the window, and the window obeys them: the form's
-        // natural height is over 1000 pt, which grew the window taller than a
-        // laptop screen. The window owns its size; the columns scroll.
+        // natural height once grew the window taller than a laptop screen. The
+        // window owns its size; the panel scrolls.
         host.sizingOptions = []
 
         window.contentView = host
 
-        // The System Settings-style tab strip: icons over labels, in the
-        // titlebar, one selected at a time.
-        let toolbar = NSToolbar(identifier: "DoweySettingsTabs")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconAndLabel
-        toolbar.allowsUserCustomization = false
-        toolbar.selectedItemIdentifier = navigation.tab.toolbarIdentifier
-        window.toolbar = toolbar
-        window.toolbarStyle = .preference
-        window.title = navigation.tab.title
         window.center()
         // Restores the size and position from the last visit, which is what
         // makes tearing the window down invisible to the user.
-        // Renamed in 1.6.5, when the Look tab lost its design gallery: a frame
-        // saved for the old page would open wider than it needs.
-        window.setFrameAutosaveName("DoweySettingsWindow")
+        // Renamed whenever the layout changes size, so a frame saved for the old
+        // one is not restored around the new.
+        window.setFrameAutosaveName("DoweySettingsGlass")
         // A frame saved by a build that let the hosting view dictate the size
         // can be taller than the display; AppKit restores it verbatim, so an
         // upgrade would inherit an unusable window. Trimming such a frame to
@@ -170,40 +146,5 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         window.delegate = self
 
         return window
-    }
-
-    // MARK: - Tabs
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        SettingsTab.allCases.map(\.toolbarIdentifier)
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarAllowedItemIdentifiers(toolbar)
-    }
-
-    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarAllowedItemIdentifiers(toolbar)
-    }
-
-    func toolbar(_ toolbar: NSToolbar,
-                 itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let tab = SettingsTab(rawValue: identifier.rawValue) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.label = tab.title
-        item.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: tab.title)
-        item.target = self
-        item.action = #selector(selectTab(_:))
-        return item
-    }
-
-    @objc private func selectTab(_ sender: NSToolbarItem) {
-        guard let tab = SettingsTab(rawValue: sender.itemIdentifier.rawValue) else { return }
-        navigation.tab = tab
-        window?.title = tab.title
-        // A click selects the item on its own; keyboard and VoiceOver presses
-        // do not, and the highlight must never disagree with the page.
-        window?.toolbar?.selectedItemIdentifier = sender.itemIdentifier
     }
 }

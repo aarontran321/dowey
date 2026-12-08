@@ -181,6 +181,7 @@ final class Settings: ObservableObject {
         /// Assigned actions, keyed by `ArrowKey.rawValue`. Only keys the user
         /// has changed are stored; the rest read their default.
         static let shortcutActions = "shortcutActions"
+        static let hasSeenWelcome = "hasSeenWelcome"
     }
 
     /// Slider bounds, kept next to the store so the settings window and any
@@ -264,10 +265,31 @@ final class Settings: ObservableObject {
         shortcutActions = [:]
     }
 
+    // MARK: Welcome
+
+    /// True from the very first launch until the welcome note is dismissed. It
+    /// outlasts a quit on purpose: macOS may relaunch Dowey when a permission is
+    /// granted, before the note has been read.
+    @Published private(set) var showsWelcome: Bool
+
+    func dismissWelcome() {
+        guard showsWelcome else { return }
+        showsWelcome = false
+        commit(true, Key.hasSeenWelcome)
+    }
+
     // MARK: Init
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+
+        // Anything already saved means Dowey was used before there was a
+        // welcome, and an update should not introduce itself.
+        if defaults.object(forKey: Key.hasSeenWelcome) == nil {
+            let saved = Bundle.main.bundleIdentifier.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
+            defaults.set(!saved.isEmpty, forKey: Key.hasSeenWelcome)
+        }
+        showsWelcome = !defaults.bool(forKey: Key.hasSeenWelcome)
 
         let d = Style.default
         tint = defaults.string(forKey: Key.tint) ?? Tint.system.rawValue

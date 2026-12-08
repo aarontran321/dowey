@@ -2,9 +2,8 @@
 //  SettingsView.swift
 //  Dowey
 //
-//  The Look tab is everything you see while 🌐 is held, in two even columns:
-//  the live preview on the left and the knobs on the right. Setup that is not
-//  about the look (login, updates, permissions) lives on the General tab.
+//  The live preview fills the window, and everything you can change floats over
+//  it as glass: a panel of settings on the right, the tabs along the bottom.
 //
 //  There is no Save button and no Apply button. Every control is bound straight
 //  to the store, the store persists on write, and the preview is the real guide —
@@ -16,220 +15,376 @@ import SwiftUI
 struct SettingsView: View {
 
     enum Metrics {
-        /// Half of this is the narrowest a column gets: enough for the widest
-        /// row, the color swatches, beside its label.
-        static let minWindowWidth: CGFloat = 880
+        static let panelWidth: CGFloat = 312
+        static let panelInset: CGFloat = 12
+        /// The unified titlebar's height. The preview's menu bar and the
+        /// panel's title sit beside the window buttons in this band, which
+        /// also drags the window, so no control may live in it.
+        static let titlebarHeight: CGFloat = 52
     }
 
     @ObservedObject var settings: Settings
-    @ObservedObject var navigation: SettingsNavigation
+    @State private var tab: SettingsTab = .look
+    @State private var demo: SnapTarget?
     @State private var permissions = PermissionStatus.current()
 
     var body: some View {
-        Group {
-            switch navigation.tab {
-            case .look:      look
-            case .shortcuts: ShortcutsView(settings: settings)
-            case .general:   GeneralView(settings: settings, permissions: permissions)
+        GesturePreview(style: settings.style, demo: demo)
+            .accessibilityHidden(true)
+            .overlay(alignment: .bottom) {
+                TabBar(tab: $tab)
+                    .padding(.bottom, 20)
+                    // Centered on the desktop the panel leaves uncovered.
+                    .padding(.trailing, Metrics.panelWidth + Metrics.panelInset)
             }
-        }
-        .tint(Color(nsColor: settings.tintColor))
-        .environment(\.doweyTint, Color(nsColor: settings.tintColor))
-        // Event-driven, never polled: returning from System Settings reactivates
-        // Dowey, which is exactly when the answer can have changed.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            permissions = .current()
-        }
+            .overlay(alignment: .top) {
+                if settings.showsWelcome {
+                    WelcomeNote(dismiss: settings.dismissWelcome)
+                        .padding(.top, Metrics.titlebarHeight + Metrics.panelInset)
+                        .padding(.trailing, Metrics.panelWidth + Metrics.panelInset)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                panel.padding(Metrics.panelInset)
+            }
+            .ignoresSafeArea()
+            .tint(Color(nsColor: settings.tintColor))
+            .onChange(of: tab) { _ in demo = nil }
+            // Event-driven, never polled: returning from System Settings reactivates
+            // Dowey, which is exactly when the answer can have changed.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                permissions = .current()
+            }
     }
 
-    /// Two even columns: what it looks like on the left, the knobs on the
-    /// right. The window itself is clear, so the base material runs under both
-    /// columns: anything left uncovered between them would show the desktop.
-    private var look: some View {
-        HStack(spacing: 0) {
-            stage
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            form
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { ControlsCanvas().ignoresSafeArea() }
-        }
-        .background { VisualEffect(material: .contentBackground).ignoresSafeArea() }
-    }
-
-    // MARK: - Left: the preview
-
-    private var stage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader("Preview")
-                GesturePreview(style: settings.style)
-                    .aspectRatio(1.6, contentMode: .fit)
-                    .frame(minHeight: GesturePreviewView.preferredHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(DoweyPalette.hairline, lineWidth: 1)
+    private var panel: some View {
+        VStack(spacing: 0) {
+            Text(tab.title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .frame(height: Metrics.titlebarHeight - Metrics.panelInset)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch tab {
+                    case .look:      LookPage(settings: settings)
+                    case .shortcuts: ShortcutsPage(settings: settings, demo: $demo)
+                    case .general:   GeneralPage(settings: settings, permissions: permissions)
                     }
-                    .shadow(color: DoweyPalette.panelShadow, radius: 10, y: 4)
-                PanelFootnote("Move the pointer over the preview to try it. This is exactly what holding 🌐 draws.")
-
-                Panel {
-                    Toggle("Show the map at the pointer", isOn: $settings.showGuide)
-                        .toggleStyle(.dowey)
                 }
-                .padding(.top, 20)
-                PanelFootnote("Off, only the destination is outlined.")
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
             }
-            .padding(24)
+            // A new page starts at its top, not where the last one was scrolled.
+            .id(tab)
+        }
+        .frame(width: Metrics.panelWidth)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+enum SettingsTab: CaseIterable {
+    case look, shortcuts, general
+
+    var title: String {
+        switch self {
+        case .look:      return "Look"
+        case .shortcuts: return "Shortcuts"
+        case .general:   return "General"
         }
     }
 
-    // MARK: - Right: the knobs
-
-    private var form: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader("Screen map")
-                Panel {
-                    ControlRow(title: "Color") { swatches }
-                    PanelDivider()
-                    SliderRow(title: "Size", value: $settings.guideSize, range: Settings.Range.guideSize)
-                    PanelDivider()
-                    SliderRow(title: "Corners", value: $settings.guideCorners, range: Settings.Range.guideCorners)
-                }
-                .disabled(!settings.showGuide)
-
-                SectionHeader("Destination").padding(.top, 28)
-                Panel {
-                    Toggle("Highlight the destination", isOn: $settings.showPreview)
-                        .toggleStyle(.dowey)
-                    PanelDivider()
-                    Group {
-                        Toggle("Use the map color", isOn: $settings.previewUsesTint)
-                            .toggleStyle(.dowey)
-                        PanelDivider()
-                        MoreOptions {
-                            PanelDivider()
-                            SliderRow(title: "Opacity", value: $settings.previewOpacity,
-                                      range: Settings.Range.previewOpacity)
-                            PanelDivider()
-                            SliderRow(title: "Corners", value: $settings.previewCornerRadius,
-                                      range: Settings.Range.previewCornerRadius)
-                        }
-                    }
-                    .disabled(!settings.showPreview)
-                }
-
-                SectionHeader("Gesture").padding(.top, 28)
-                Panel {
-                    Toggle("Eight zones", isOn: $settings.eightZones)
-                        .toggleStyle(.dowey)
-                    PanelDivider()
-                    SliderRow(title: "Trigger distance", value: $settings.triggerDistance,
-                              range: Settings.Range.triggerDistance)
-                }
-
-                HStack {
-                    Button("Restore Defaults") { settings.resetToDefaults() }
-                        .buttonStyle(DoweyButtonStyle())
-                        .disabled(settings.isDefault)
-                    Spacer()
-                }
-                .padding(.top, 24)
-                .padding(.horizontal, 4)
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
+    var symbolName: String {
+        switch self {
+        case .look:      return "rectangle.lefthalf.inset.filled"
+        case .shortcuts: return "globe"
+        case .general:   return "gearshape"
         }
     }
+}
 
-    // MARK: - Pieces
+private struct TabBar: View {
+    @Binding var tab: SettingsTab
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(SettingsTab.allCases, id: \.self) { item in
+                Button { tab = item } label: {
+                    Label(item.title, systemImage: item.symbolName)
+                        .font(.system(size: 13, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(.white.opacity(tab == item ? 0.16 : 0), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == item ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .glass(in: Capsule())
+        .fixedSize()
+    }
+}
+
+// MARK: - Welcome
+
+/// Shown once, to someone who has just installed Dowey and has no Dock icon to
+/// look for once this window closes.
+private struct WelcomeNote: View {
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: DoweyGlyph.statusItem(size: 26))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Dowey lives in your menu bar")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Hold 🌐 and flick the mouse to snap.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .padding(.vertical, 12)
+        .fixedSize()
+        .glass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// MARK: - Look
+
+/// Everything you see while 🌐 is held.
+private struct LookPage: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        SettingsGroup("Screen map") {
+            SwitchRow("Show the map at the pointer", isOn: $settings.showGuide)
+            Group {
+                RowDivider()
+                swatches
+                RowDivider()
+                SliderRow("Size", value: $settings.guideSize, in: Settings.Range.guideSize)
+                RowDivider()
+                SliderRow("Corners", value: $settings.guideCorners, in: Settings.Range.guideCorners)
+            }
+            .dimmed(!settings.showGuide)
+        }
+
+        SettingsGroup("Destination") {
+            SwitchRow("Highlight the destination", isOn: $settings.showPreview)
+            Group {
+                RowDivider()
+                SwitchRow("Use the map color", isOn: $settings.previewUsesTint)
+                RowDivider()
+                SliderRow("Opacity", value: $settings.previewOpacity, in: Settings.Range.previewOpacity)
+                RowDivider()
+                SliderRow("Corners", value: $settings.previewCornerRadius, in: Settings.Range.previewCornerRadius)
+            }
+            .dimmed(!settings.showPreview)
+        }
+
+        SettingsGroup("Gesture") {
+            SwitchRow("Eight zones", isOn: $settings.eightZones)
+            RowDivider()
+            SliderRow("Trigger distance", value: $settings.triggerDistance, in: Settings.Range.triggerDistance)
+        }
+
+        Button("Restore Defaults") { settings.resetToDefaults() }
+            .buttonStyle(.quiet)
+            .disabled(settings.isDefault)
+    }
 
     private var swatches: some View {
         HStack(spacing: 0) {
             ForEach(Tint.allCases) { tint in
                 let color = Color(nsColor: tint.color)
-                DoweySwatch(fill: AnyShapeStyle(color), ringColor: color,
-                            isSelected: settings.selectedTint == tint)
-                    .onTapGesture { settings.setTint(tint) }
-                    .help(tint.name)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(tint.name)
+                ColorSwatch(fill: AnyShapeStyle(color), ringColor: color, name: tint.name,
+                            isSelected: settings.selectedTint == tint) { settings.setTint(tint) }
+                Spacer(minLength: 0)
             }
-
-            Rectangle()
-                .fill(DoweyPalette.hairline)
-                .frame(width: 1, height: 18)
-                .padding(.horizontal, 6)
-
             CustomColorSwatch(current: settings.tintColor,
                               isSelected: settings.selectedTint == nil,
                               onChange: { settings.setCustomTint($0) })
-                .help("Custom Color")
         }
+        .frame(minHeight: SettingsRow<EmptyView>.height)
     }
 }
 
-// MARK: - General tab
+// MARK: - Shortcuts
 
-/// App setup rather than styling: startup, updates, permissions. One
-/// narrow centered column, like the Shortcuts tab.
-private struct GeneralView: View {
+/// Globe + arrow bindings. Pointing at one plays it on the preview.
+private struct ShortcutsPage: View {
+    @ObservedObject var settings: Settings
+    @Binding var demo: SnapTarget?
 
+    var body: some View {
+        SettingsGroup("Keyboard", footnote: "Keys set to Nothing reach the app as usual.") {
+            SwitchRow("Snap with 🌐 + arrow keys", isOn: $settings.globeShortcutsEnabled)
+            Group {
+                ForEach(ArrowKey.allCases, id: \.self) { key in
+                    RowDivider()
+                    row(for: key)
+                }
+            }
+            .dimmed(!settings.globeShortcutsEnabled)
+        }
+
+        Group {
+            SettingsGroup("Corners", footnote: "🌐 + ↑ + → is top-right, 🌐 + ↓ + ← is bottom-left, and so on.") {
+                SwitchRow("Two arrows for corners", isOn: $settings.cornerChords)
+            }
+            SettingsGroup("Picking windows", footnote: "A dashed outline means you are picking. Let go of ⌘ and it turns solid: arrows now move the window.") {
+                SwitchRow("Pick with 🌐 + ⌘ + arrow keys", isOn: $settings.windowSelection)
+            }
+        }
+        .dimmed(!settings.globeShortcutsEnabled)
+
+        Button("Restore Defaults") { settings.resetShortcuts() }
+            .buttonStyle(.quiet)
+            .disabled(settings.shortcutsAreDefault)
+    }
+
+    private func row(for key: ArrowKey) -> some View {
+        HStack(spacing: 5) {
+            Group {
+                KeyCap("🌐")
+                KeyCap(key.symbol)
+            }
+            .accessibilityHidden(true)
+
+            Spacer(minLength: 8)
+
+            Picker("Globe plus \(key.name)",
+                   selection: Binding(get: { settings.shortcut(for: key) },
+                                      set: { settings.setShortcut($0, for: key); demo = $0.target })) {
+                ForEach(ShortcutAction.allCases) { action in
+                    Label {
+                        Text(action.name)
+                    } icon: {
+                        Image(nsImage: action.thumbnail)
+                    }
+                    .tag(action)
+                    if action == .none || action == .maximize || action == .bottom || action == .bottomRight {
+                        Divider()
+                    }
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .frame(minHeight: SettingsRow<EmptyView>.height)
+        .contentShape(Rectangle())
+        .onHover { demo = $0 ? settings.shortcut(for: key).target : nil }
+    }
+}
+
+extension ShortcutAction {
+
+    /// A miniature screen with the destination filled in, so the menu shows
+    /// where the window goes rather than only naming it. Drawn from the same
+    /// `SnapTarget.rect` the snap uses, so it cannot disagree with the result.
+    /// White rather than a template: the window is always dark, and the pop-up
+    /// button draws templates black.
+    var thumbnail: NSImage { Self.thumbnails[self]! }
+
+    private static let thumbnails: [ShortcutAction: NSImage] = Dictionary(
+        uniqueKeysWithValues: allCases.map { ($0, $0.drawThumbnail()) })
+
+    private func drawThumbnail() -> NSImage {
+        let image = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { bounds in
+            let screen = bounds.insetBy(dx: 1.5, dy: 1.5)
+            NSColor.white.set()
+
+            // Two displays, the window on the second.
+            if self == .nextDisplay {
+                let (near, far) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
+                let first = NSBezierPath(roundedRect: near.insetBy(dx: 1, dy: 2), xRadius: 1.5, yRadius: 1.5)
+                first.lineWidth = 1
+                first.stroke()
+                let second = NSBezierPath(roundedRect: far.insetBy(dx: 0.5, dy: 1.5), xRadius: 2, yRadius: 2)
+                second.fill()
+                return true
+            }
+
+            let outline = NSBezierPath(roundedRect: screen, xRadius: 2.5, yRadius: 2.5)
+            outline.lineWidth = 1
+            outline.stroke()
+
+            if let target {
+                let rect = target.rect(in: screen.insetBy(dx: 2, dy: 2))
+                NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 1, yRadius: 1).fill()
+            }
+            return true
+        }
+        return image
+    }
+}
+
+private struct KeyCap: View {
+    let label: String
+
+    init(_ label: String) { self.label = label }
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 12, weight: .medium))
+            .frame(minWidth: 26, minHeight: 24)
+            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+// MARK: - General
+
+/// App setup rather than styling: startup, updates, permissions.
+private struct GeneralPage: View {
     @ObservedObject var settings: Settings
     let permissions: PermissionStatus
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader("Startup")
-                Panel {
-                    Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin },
-                                                          set: { settings.opensAtLogin = $0 }))
-                        .toggleStyle(.dowey)
-                }
-
-                SectionHeader("Updates").padding(.top, 28)
-                Panel {
-                    Toggle("Check for updates", isOn: $settings.checkForUpdates)
-                        .toggleStyle(.dowey)
-                    PanelDivider()
-                    UpdateRow(updater: .shared)
-                }
-
-                SectionHeader("Permissions").padding(.top, 28)
-                Panel {
-                    permissionRow("Accessibility", granted: permissions.accessibility,
-                                  url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-                    PanelDivider()
-                    permissionRow("Input Monitoring", granted: permissions.inputMonitoring,
-                                  url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
-                }
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
+        SettingsGroup("Startup") {
+            SwitchRow("Open at Login", isOn: Binding(get: { settings.opensAtLogin },
+                                                     set: { settings.opensAtLogin = $0 }))
         }
-        .background {
-            ZStack {
-                VisualEffect(material: .contentBackground)
-                ControlsCanvas(material: nil)
-            }
-            .ignoresSafeArea()
+
+        SettingsGroup("Updates") {
+            SwitchRow("Check for updates", isOn: $settings.checkForUpdates)
+            RowDivider()
+            UpdateRow(updater: .shared)
+        }
+
+        SettingsGroup("Permissions") {
+            permissionRow("Accessibility", granted: permissions.accessibility,
+                          url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            RowDivider()
+            permissionRow("Input Monitoring", granted: permissions.inputMonitoring,
+                          url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
         }
     }
 
     private func permissionRow(_ title: String, granted: Bool, url: String) -> some View {
-        ControlRow(title: title) {
-            HStack(spacing: 10) {
-                Text(granted ? "Granted" : "Not granted")
-                    .font(.system(size: 12))
-                    .foregroundStyle(granted ? Color.secondary : Color(nsColor: .systemOrange))
-                if !granted {
-                    Button("Open…") { open(url) }
-                        .buttonStyle(DoweyButtonStyle(prominent: true))
-                }
+        SettingsRow(title) {
+            Text(granted ? "Granted" : "Not granted")
+                .font(.system(size: 12))
+                .foregroundStyle(granted ? Color.secondary : Color(nsColor: .systemOrange))
+            if !granted {
+                Button("Open…") { open(url) }
+                    .buttonStyle(.borderedProminent)
             }
         }
     }
@@ -248,11 +403,9 @@ private struct UpdateRow: View {
     @ObservedObject var updater: Updater
 
     var body: some View {
-        ControlRow(title: "Dowey \(updater.currentVersion)") {
-            HStack(spacing: 10) {
-                status
-                action
-            }
+        SettingsRow("Dowey \(updater.currentVersion)") {
+            status
+            action
         }
     }
 
@@ -279,15 +432,14 @@ private struct UpdateRow: View {
         switch updater.state {
         case .available:
             Button("Install") { updater.install() }
-                .buttonStyle(DoweyButtonStyle(prominent: true))
+                .buttonStyle(.borderedProminent)
         case .failed(_, let release?):
             Button("Open Release Page") { updater.openReleasePage(release) }
-                .buttonStyle(DoweyButtonStyle())
         case .checking, .installing:
             EmptyView()
         default:
             Button("Check Now") { updater.checkNow() }
-                .buttonStyle(DoweyButtonStyle())
+                .buttonStyle(.quiet)
         }
     }
 
@@ -305,174 +457,6 @@ private struct UpdateRow: View {
     }
 }
 
-// MARK: - Shortcuts tab
-
-/// Globe + arrow bindings. One narrow column centered in the window: four rows
-/// do not need the width the Look page uses.
-private struct ShortcutsView: View {
-
-    @ObservedObject var settings: Settings
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader("Keyboard")
-                Panel {
-                    Toggle("Snap windows with 🌐 + arrow keys", isOn: $settings.globeShortcutsEnabled)
-                        .toggleStyle(.dowey)
-                }
-                PanelFootnote("Keys set to Nothing reach the app as usual.")
-
-                SectionHeader("Shortcuts").padding(.top, 28)
-                Panel {
-                    ForEach(Array(ArrowKey.allCases.enumerated()), id: \.element) { index, key in
-                        if index > 0 { PanelDivider() }
-                        row(for: key)
-                    }
-                }
-                .disabled(!settings.globeShortcutsEnabled)
-                .opacity(settings.globeShortcutsEnabled ? 1 : 0.45)
-
-                SectionHeader("Advanced").padding(.top, 28)
-                Group {
-                    Panel {
-                        Toggle("Two arrows for corners", isOn: $settings.cornerChords)
-                            .toggleStyle(.dowey)
-                    }
-                    PanelFootnote("🌐 + ↑ + → is top-right, 🌐 + ↓ + ← is bottom-left, and so on.")
-
-                    Panel {
-                        Toggle("Pick windows with 🌐 + ⌘ + arrow keys", isOn: $settings.windowSelection)
-                            .toggleStyle(.dowey)
-                    }
-                    .padding(.top, 12)
-                    PanelFootnote("A dashed outline means you are picking. Let go of ⌘ and it turns solid: arrows now move the window.")
-                }
-                .disabled(!settings.globeShortcutsEnabled)
-                .opacity(settings.globeShortcutsEnabled ? 1 : 0.45)
-
-                HStack {
-                    Button("Restore Defaults") { settings.resetShortcuts() }
-                        .buttonStyle(DoweyButtonStyle())
-                        .disabled(settings.shortcutsAreDefault)
-                    Spacer()
-                }
-                .padding(.top, 24)
-                .padding(.horizontal, 4)
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
-        }
-        .background {
-            ZStack {
-                VisualEffect(material: .contentBackground)
-                ControlsCanvas(material: nil)
-            }
-            .ignoresSafeArea()
-        }
-    }
-
-    private func row(for key: ArrowKey) -> some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 5) {
-                KeyCap("🌐")
-                Text("+").font(.system(size: 11)).foregroundStyle(.tertiary)
-                KeyCap(key.symbol)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Globe plus \(key.name)")
-
-            Spacer(minLength: 8)
-
-            Picker("Globe plus \(key.name)",
-                   selection: Binding(get: { settings.shortcut(for: key) },
-                                      set: { settings.setShortcut($0, for: key) })) {
-                ForEach(ShortcutAction.allCases) { action in
-                    Label {
-                        Text(action.name)
-                    } icon: {
-                        Image(nsImage: action.thumbnail)
-                    }
-                    .tag(action)
-                    if action == .none || action == .maximize || action == .bottom || action == .bottomRight {
-                        Divider()
-                    }
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
-        }
-        .frame(minHeight: 48)
-    }
-}
-
-extension ShortcutAction {
-
-    /// A miniature screen with the destination filled in, so the menu shows
-    /// where the window goes rather than only naming it. Drawn from the same
-    /// `SnapTarget.rect` the snap uses, so it cannot disagree with the result.
-    /// Template, so menus tint it for light and dark.
-    var thumbnail: NSImage { Self.thumbnails[self]! }
-
-    private static let thumbnails: [ShortcutAction: NSImage] = Dictionary(
-        uniqueKeysWithValues: allCases.map { ($0, $0.drawThumbnail()) })
-
-    private func drawThumbnail() -> NSImage {
-        let image = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { bounds in
-            let screen = bounds.insetBy(dx: 1.5, dy: 1.5)
-            NSColor.black.set()
-
-            // Two displays, the window on the second.
-            if self == .nextDisplay {
-                let (near, far) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
-                let first = NSBezierPath(roundedRect: near.insetBy(dx: 1, dy: 2), xRadius: 1.5, yRadius: 1.5)
-                first.lineWidth = 1
-                first.stroke()
-                let second = NSBezierPath(roundedRect: far.insetBy(dx: 0.5, dy: 1.5), xRadius: 2, yRadius: 2)
-                second.fill()
-                return true
-            }
-
-            let outline = NSBezierPath(roundedRect: screen, xRadius: 2.5, yRadius: 2.5)
-            outline.lineWidth = 1
-            outline.stroke()
-
-            if let target {
-                let rect = target.rect(in: screen.insetBy(dx: 2, dy: 2))
-                NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 1, yRadius: 1).fill()
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-}
-
-private struct KeyCap: View {
-    let label: String
-
-    init(_ label: String) { self.label = label }
-
-    var body: some View {
-        Text(label)
-            .font(.system(size: 12, weight: .medium))
-            .frame(minWidth: 26, minHeight: 24)
-            .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(DoweyPalette.fieldFill)
-                    .shadow(color: DoweyPalette.panelShadow, radius: 1, y: 1)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [DoweyPalette.panelEdgeTop, DoweyPalette.hairline],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            }
-    }
-}
-
 // MARK: - Live preview
 
 /// Hosts the real `GesturePreviewView` — the same AppKit view classes the
@@ -480,47 +464,16 @@ private struct KeyCap: View {
 private struct GesturePreview: NSViewRepresentable {
 
     let style: Style
+    let demo: SnapTarget?
 
     func makeNSView(context: Context) -> GesturePreviewView {
-        GesturePreviewView(style: style)
+        GesturePreviewView(style: style,
+                           menuBarHeight: SettingsView.Metrics.titlebarHeight,
+                           trailingInset: SettingsView.Metrics.panelWidth + SettingsView.Metrics.panelInset)
     }
 
     func updateNSView(_ view: GesturePreviewView, context: Context) {
         view.apply(style)
-    }
-}
-
-// MARK: - Controls canvas
-
-/// The controls column's background: the window material, deepened to a dark
-/// grey so the panels have something to sit on.
-private struct ControlsCanvas: View {
-    var material: NSVisualEffectView.Material? = .sidebar
-
-    var body: some View {
-        ZStack {
-            if let material { VisualEffect(material: material) }
-            DoweyPalette.canvas
-        }
-    }
-}
-
-// MARK: - Material
-
-/// The window is one plain container; each column brings its own material, the
-/// way a sidebar and its content pane do everywhere else on the system.
-struct VisualEffect: NSViewRepresentable {
-    let material: NSVisualEffectView.Material
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {
-        view.material = material
+        view.demoTarget = demo
     }
 }

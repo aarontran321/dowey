@@ -2,7 +2,7 @@
 //  AppDelegate.swift
 //  Dowey
 //
-//  Menu-bar-only lifecycle: permission check at launch, status item, the
+//  Menu bar lifecycle: permission check at launch, status item, the
 //  Settings window, and ownership of the gesture monitor.
 //
 
@@ -40,13 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setUpStatusItem()
         // Reading the store here is what pushes the saved trigger distance into
-        // ZoneMath, before the first gesture can consult it.
-        _ = Settings.shared
+        // ZoneMath, before the first gesture can consult it. It comes first so
+        // that nothing has been saved yet when it checks for a first launch.
+        let settings = Settings.shared
+        setUpStatusItem()
         monitor.start()
         setUpShortcuts()
         setUpUpdates()
+
+        // Before the alert, so the window is there behind it, and does not
+        // later open on top of System Settings.
+        if settings.showsWelcome { SettingsWindowController.shared.show() }
 
         let status = PermissionStatus.current()
         if !status.allGranted {
@@ -86,9 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .store(in: &cancellables)
     }
 
-    /// Dowey has no Dock icon, so the only way to "open" an already-running copy
-    /// is to launch it again from Finder or Spotlight. Treat that as a request
-    /// for its one window rather than as nothing at all.
+    /// Launching an already-running copy from Finder or Spotlight, or clicking
+    /// the Dock icon it has while Settings is open, is a request for its one
+    /// window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         SettingsWindowController.shared.show()
         return true
