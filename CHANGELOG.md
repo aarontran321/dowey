@@ -6,7 +6,7 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
-## [Unreleased]
+## [1.6.7] — 2026-12-08
 
 ### Added
 - **A welcome on first launch.** Settings opens by itself the first time, with a

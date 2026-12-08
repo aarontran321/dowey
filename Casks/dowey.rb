@@ -1,6 +1,6 @@
 cask "dowey" do
-  version "1.6.6"
-  sha256 "4344b6a9df88f66ffa2c3c9cdb76ecc1faa6df881d1e5618180903374c2130d9"
+  version "1.6.7"
+  sha256 "fe6dfc23a0622890e58f61b400f60ce6a50e3bd1ed0ffdb20615e85d02d4090c"
 
   url "https://github.com/aarontran321/dowey/releases/download/v#{version}/Dowey-#{version}.zip"
   name "Dowey"
