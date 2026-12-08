@@ -11,6 +11,9 @@
 		3B0000000000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000002 /* AppDelegate.swift */; };
 		3B0000000000000000000003 /* GlobalEventMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000003 /* GlobalEventMonitor.swift */; };
 		3B0000000000000000000004 /* WindowEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000004 /* WindowEngine.swift */; };
+		3B0000000000000000000A01 /* GuideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000A01 /* GuideGeometry.swift */; };
+		3B0000000000000000000A02 /* GuideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000A01 /* GuideGeometry.swift */; };
+		3B0000000000000000000A03 /* GuideGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000A02 /* GuideGeometryTests.swift */; };
 		3B0000000000000000000005 /* PointerGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000005 /* PointerGuideView.swift */; };
 		3B0000000000000000000006 /* PreviewOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000006 /* PreviewOverlayView.swift */; };
 		3B0000000000000000000007 /* ZoneMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0000000000000000000007 /* ZoneMath.swift */; };
@@ -45,6 +48,8 @@
 		3A0000000000000000000002 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		3A0000000000000000000003 /* GlobalEventMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalEventMonitor.swift; sourceTree = "<group>"; };
 		3A0000000000000000000004 /* WindowEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEngine.swift; sourceTree = "<group>"; };
+		3A0000000000000000000A01 /* GuideGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideGeometry.swift; sourceTree = "<group>"; };
+		3A0000000000000000000A02 /* GuideGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideGeometryTests.swift; sourceTree = "<group>"; };
 		3A0000000000000000000005 /* PointerGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerGuideView.swift; sourceTree = "<group>"; };
 		3A0000000000000000000006 /* PreviewOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewOverlayView.swift; sourceTree = "<group>"; };
 		3A0000000000000000000007 /* ZoneMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoneMath.swift; sourceTree = "<group>"; };
@@ -101,6 +106,7 @@
 				3A000000000000000000016 /* GlobeShortcuts.swift */,
 				3A0000000000000000000004 /* WindowEngine.swift */,
 				3A0000000000000000000005 /* PointerGuideView.swift */,
+				3A0000000000000000000A01 /* GuideGeometry.swift */,
 				3A0000000000000000000006 /* PreviewOverlayView.swift */,
 				3A0000000000000000000007 /* ZoneMath.swift */,
 				3A0000000000000000000F3 /* Version.swift */,
@@ -121,6 +127,7 @@
 			isa = PBXGroup;
 			children = (
 				3A0000000000000000000009 /* ZoneMathTests.swift */,
+				3A0000000000000000000A02 /* GuideGeometryTests.swift */,
 				3A0000000000000000000F4 /* VersionTests.swift */,
 			);
 			path = DoweyTests;
@@ -231,6 +238,7 @@
 				3B000000000000000000016 /* GlobeShortcuts.swift in Sources */,
 				3B0000000000000000000004 /* WindowEngine.swift in Sources */,
 				3B0000000000000000000005 /* PointerGuideView.swift in Sources */,
+				3B0000000000000000000A01 /* GuideGeometry.swift in Sources */,
 				3B0000000000000000000006 /* PreviewOverlayView.swift in Sources */,
 				3B0000000000000000000007 /* ZoneMath.swift in Sources */,
 				3B0000000000000000000F3 /* Version.swift in Sources */,
@@ -250,6 +258,8 @@
 			files = (
 				3B0000000000000000000008 /* ZoneMathTests.swift in Sources */,
 				3B0000000000000000000009 /* ZoneMath.swift in Sources */,
+				3B0000000000000000000A02 /* GuideGeometry.swift in Sources */,
+				3B0000000000000000000A03 /* GuideGeometryTests.swift in Sources */,
 				3B0000000000000000000F4 /* Version.swift in Sources */,
 				3B0000000000000000000F5 /* VersionTests.swift in Sources */,
 			);

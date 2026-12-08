@@ -53,23 +53,8 @@ final class OverlayWindow: NSWindow {
 
 final class PointerGuideView: NSView {
 
-    private enum Metrics {
-        /// Room for the outline's stroke and antialiasing bleed.
-        static let padding: CGFloat = 8
-        /// 16:10, the shape of most Mac displays.
-        static let aspect: CGFloat = 0.625
-        static let outlineWidth: CGFloat = 2
-    }
-
-    /// The map's own size, before padding.
-    private static func mapSize(for style: Style) -> CGSize {
-        let width = (style.guideSize * 2.4).rounded()
-        return CGSize(width: width, height: (width * Metrics.aspect).rounded())
-    }
-
     static func preferredSize(for style: Style) -> NSSize {
-        let map = mapSize(for: style)
-        return NSSize(width: map.width + Metrics.padding * 2, height: map.height + Metrics.padding * 2)
+        GuideGeometry.viewSize(guideSize: style.guideSize)
     }
 
     private var style: Style
@@ -109,29 +94,21 @@ final class PointerGuideView: NSView {
         rebuild()
     }
 
-    /// The miniature display, centered exactly, in the same y-up space as
-    /// `Zone.rect`.
-    private var screen: CGRect {
-        let size = PointerGuideView.mapSize(for: style)
-        return CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
-                      width: size.width, height: size.height)
-    }
-
     private func rebuild() {
         layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
         tiles.removeAll()
         guard let root = layer else { return }
 
-        let screen = self.screen
+        // Same centering as `Zone.rect`'s y-up space, in GuideGeometry so the
+        // tests check the shapes drawn here, not a copy of them.
+        let screen = GuideGeometry.screen(in: bounds, guideSize: style.guideSize)
         let corners = style.guideCorners
-        let tileCorners = max(0, corners * 0.6)
 
         let targets: [SnapTarget] = Zone.active.map { .zone($0) } + [.maximize]
         for target in targets {
             let tile = CAShapeLayer()
             tile.frame = bounds
-            tile.path = CGPath(roundedRect: target.rect(in: screen).insetBy(dx: 2.5, dy: 2.5),
-                               cornerWidth: tileCorners, cornerHeight: tileCorners, transform: nil)
+            tile.path = GuideGeometry.tilePath(for: target.rect(in: screen), screen: screen, corners: corners)
             tile.strokeColor = nil
             root.addSublayer(tile)
             tiles.append((target, tile))
@@ -139,10 +116,9 @@ final class PointerGuideView: NSView {
 
         // Drawn last so the lit tile never covers the edge of the screen.
         outline.frame = bounds
-        outline.path = CGPath(roundedRect: screen.insetBy(dx: Metrics.outlineWidth / 2, dy: Metrics.outlineWidth / 2),
-                              cornerWidth: corners, cornerHeight: corners, transform: nil)
+        outline.path = GuideGeometry.outlinePath(screen: screen, corners: corners)
         outline.fillColor = nil
-        outline.lineWidth = Metrics.outlineWidth
+        outline.lineWidth = GuideGeometry.outlineWidth
         root.addSublayer(outline)
 
         applyHighlight()
@@ -166,7 +142,7 @@ final class PointerGuideView: NSView {
         outline.strokeColor = resolved(NSColor.white.withAlphaComponent(0.6))
         outline.shadowColor = NSColor.black.cgColor
         outline.shadowOpacity = 0.35
-        outline.shadowRadius = 1.5
+        outline.shadowRadius = GuideGeometry.outlineShadowRadius
         outline.shadowOffset = .zero
 
         CATransaction.commit()
