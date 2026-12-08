@@ -55,110 +55,41 @@ enum DoweyGlyph {
     }
 
     /// App icon artwork for a square canvas of `side` points: a dark squircle
-    /// holding a screen whose left half floats above it in blue, drawn to
+    /// holding a screen whose left half is lifted off it in blue, drawn to
     /// Apple's 824-in-1024 icon grid.
+    ///
+    /// Flat: three solid colors, with no gradients, shadows or highlights. The
+    /// half is set apart from the screen by a cut of the plate's own color, the
+    /// same device the menu bar glyph uses.
     static func drawAppIcon(side: CGFloat) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let space = CGColorSpaceCreateDeviceRGB()
 
-        let canvas = CGRect(x: 0, y: 0, width: side, height: side)
-        let shape = canvas.insetBy(dx: side * 0.0977, dy: side * 0.0977)
-        let cornerRadius = side * 0.1811
-        let squircle = CGPath(roundedRect: shape, cornerWidth: cornerRadius,
-                              cornerHeight: cornerRadius, transform: nil)
-
-        // Shadow under the plate, the way macOS icons sit on the Dock.
-        context.saveGState()
-        context.setShadow(offset: CGSize(width: 0, height: -side * 0.012), blur: side * 0.03,
-                          color: NSColor.black.withAlphaComponent(0.28).cgColor)
-        context.addPath(squircle)
-        context.setFillColor(NSColor.black.cgColor)
-        context.fillPath()
-        context.restoreGState()
-
-        // Plate: near-black, a touch lighter at the top.
-        context.saveGState()
-        context.addPath(squircle)
-        context.clip()
-        let plateTop = NSColor(srgbRed: 0.20, green: 0.21, blue: 0.24, alpha: 1).cgColor
-        let plateBottom = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.11, alpha: 1).cgColor
-        if let gradient = CGGradient(colorsSpace: space, colors: [plateTop, plateBottom] as CFArray, locations: [0, 1]) {
-            context.drawLinearGradient(gradient, start: CGPoint(x: shape.midX, y: shape.maxY),
-                                       end: CGPoint(x: shape.midX, y: shape.minY), options: [])
+        // Laid out on the 1024 grid, y-up.
+        let unit = side / 1024
+        func rounded(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, radius: CGFloat) -> CGPath {
+            CGPath(roundedRect: CGRect(x: x * unit, y: y * unit, width: width * unit, height: height * unit),
+                   cornerWidth: radius * unit, cornerHeight: radius * unit, transform: nil)
         }
-        context.restoreGState()
 
-        context.saveGState()
-        context.addPath(squircle)
-        context.setLineWidth(side * 0.004)
-        context.setStrokeColor(NSColor.white.withAlphaComponent(0.16).cgColor)
-        context.strokePath()
-        context.restoreGState()
+        let plate = NSColor(srgbRed: 0.137, green: 0.137, blue: 0.149, alpha: 1).cgColor
+        let blue = NSColor(srgbRed: 0.184, green: 0.482, blue: 1, alpha: 1).cgColor
 
-        // The screen: a glass panel with a menu bar and a faint seam down the
-        // middle where the halves meet.
-        let screen = CGRect(x: side * 0.235, y: side * 0.285, width: side * 0.56, height: side * 0.39)
-        let screenRadius = side * 0.035
-        let screenPath = CGPath(roundedRect: screen, cornerWidth: screenRadius,
-                                cornerHeight: screenRadius, transform: nil)
-
-        context.saveGState()
-        context.addPath(screenPath)
-        context.setFillColor(NSColor.white.withAlphaComponent(0.07).cgColor)
+        context.setFillColor(plate)
+        context.addPath(rounded(100, 100, 824, 824, radius: 186))
         context.fillPath()
-        context.addPath(screenPath)
-        context.clip()
-        context.setFillColor(NSColor.white.withAlphaComponent(0.12).cgColor)
-        context.fill(CGRect(x: screen.minX, y: screen.maxY - side * 0.034, width: screen.width, height: side * 0.034))
-        context.restoreGState()
 
-        context.saveGState()
-        context.addPath(screenPath)
-        context.setLineWidth(side * 0.012)
-        context.setStrokeColor(NSColor.white.withAlphaComponent(0.82).cgColor)
+        // The screen.
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.setLineWidth(22 * unit)
+        context.addPath(rounded(262, 298, 548, 382, radius: 40))
         context.strokePath()
-        context.setLineWidth(side * 0.004)
-        context.setStrokeColor(NSColor.white.withAlphaComponent(0.22).cgColor)
-        context.setLineDash(phase: 0, lengths: [side * 0.012, side * 0.014])
-        context.move(to: CGPoint(x: screen.midX, y: screen.minY + side * 0.03))
-        context.addLine(to: CGPoint(x: screen.midX, y: screen.maxY - side * 0.06))
-        context.strokePath()
-        context.restoreGState()
 
-        // The left half, lifted off the screen: up and to the left, casting a
-        // soft shadow back onto it.
-        let inset = side * 0.022
-        let half = CGRect(x: screen.minX + inset, y: screen.minY + inset,
-                          width: screen.width / 2 - inset * 1.5,
-                          height: screen.height - side * 0.034 - inset * 2)
-            .offsetBy(dx: -side * 0.05, dy: side * 0.06)
-        let halfRadius = side * 0.03
-        let halfPath = CGPath(roundedRect: half, cornerWidth: halfRadius, cornerHeight: halfRadius, transform: nil)
-
-        context.saveGState()
-        context.setShadow(offset: CGSize(width: side * 0.018, height: -side * 0.03), blur: side * 0.045,
-                          color: NSColor.black.withAlphaComponent(0.6).cgColor)
-        context.addPath(halfPath)
-        context.setFillColor(NSColor.black.cgColor)
+        // The left half, up and to the left, with its cut around it.
+        context.setFillColor(plate)
+        context.addPath(rounded(196, 398, 290, 352, radius: 44))
         context.fillPath()
-        context.restoreGState()
-
-        context.saveGState()
-        context.addPath(halfPath)
-        context.clip()
-        let blueTop = NSColor(srgbRed: 0.35, green: 0.62, blue: 1.00, alpha: 1).cgColor
-        let blueBottom = NSColor(srgbRed: 0.10, green: 0.38, blue: 0.92, alpha: 1).cgColor
-        if let gradient = CGGradient(colorsSpace: space, colors: [blueTop, blueBottom] as CFArray, locations: [0, 1]) {
-            context.drawLinearGradient(gradient, start: CGPoint(x: half.midX, y: half.maxY),
-                                       end: CGPoint(x: half.midX, y: half.minY), options: [])
-        }
-        context.restoreGState()
-
-        context.saveGState()
-        context.addPath(halfPath)
-        context.setLineWidth(side * 0.006)
-        context.setStrokeColor(NSColor.white.withAlphaComponent(0.55).cgColor)
-        context.strokePath()
-        context.restoreGState()
+        context.setFillColor(blue)
+        context.addPath(rounded(218, 420, 246, 308, radius: 30))
+        context.fillPath()
     }
 }

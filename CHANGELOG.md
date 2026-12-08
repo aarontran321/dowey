@@ -14,6 +14,10 @@ bump.
   place (a left half stays a left half). With no display below, 🌐 + ↓ is still
   Page Down. It's a new action, **Next Display**, that any arrow can use.
 
+### Changed
+- **A flat app icon.** Same picture, now three solid colors with no gradients,
+  shadows or highlights.
+
 ### Fixed
 - **The next display is judged by edges, not centers.** A wide monitor above a
   laptop could count as being to its right or left.
