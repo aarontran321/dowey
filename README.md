@@ -69,7 +69,8 @@ Press **Esc** while holding 🌐 to cancel. The window snaps on whichever screen
 | 🌐 + ↑ | Fill the screen |
 | 🌐 + ← / → | Left or right half |
 | 🌐 + two arrows | A corner, e.g. ↑ + → for top-right |
-| 🌐 + the same arrow again | Push the window onto the next display that way |
+| 🌐 + the same arrow again | Push the window onto the next display that way: left, right or above |
+| 🌐 + ↓ | Move the window to the display below. With no display below, it stays Page Down |
 | 🌐 + ⌘ + arrow | Bring the nearest window that way to the front |
 
 To move a window without touching the mouse:

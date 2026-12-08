@@ -373,6 +373,60 @@ final class ZoneMathTests: XCTestCase {
                                               screens: [leftScreen, rightScreen])?.screen, 0)
     }
 
+    func testEveryDirectionReachesItsNeighborAndOnlyIts() {
+        func screen(_ x: CGFloat, _ y: CGFloat) -> DisplayHop.Screen {
+            let frame = CGRect(x: x, y: y, width: 1000, height: 800)
+            return DisplayHop.Screen(frame: frame, visibleFrame: frame)
+        }
+        let middle = screen(0, 0)
+        let around: [(Direction, DisplayHop.Screen)] = [
+            (.left, screen(-1000, 0)), (.right, screen(1000, 0)), (.up, screen(0, 800)), (.down, screen(0, -800)),
+        ]
+        let all = [middle] + around.map(\.1)
+        for (index, (direction, only)) in around.enumerated() {
+            XCTAssertEqual(DisplayHop.nextDisplay(window: middle.frame, toward: direction, screens: all)?.screen, index + 1)
+            for other in Direction.allCases {
+                let hop = DisplayHop.destination(window: middle.frame, target: .maximize, toward: other,
+                                                 screens: [middle, only])
+                XCTAssertEqual(hop?.screen, other == direction ? 1 : nil, "\(other) with a display \(direction)")
+            }
+        }
+    }
+
+    /// Flush left under an ultrawide, whose center is far off to the right.
+    func testAWideDisplayAboveIsAboveAndNotToTheRight() {
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let wide = CGRect(x: 0, y: 982, width: 5120, height: 1440)
+        let screens = [laptop, wide].map { DisplayHop.Screen(frame: $0, visibleFrame: $0) }
+        XCTAssertEqual(DisplayHop.destination(window: laptop, target: .maximize, toward: .up, screens: screens)?.screen, 1)
+        XCTAssertNil(DisplayHop.destination(window: Zone.right.rect(in: laptop), target: .zone(.right),
+                                            toward: .right, screens: screens))
+        XCTAssertEqual(DisplayHop.nextDisplay(window: wide, toward: .down, screens: screens)?.screen, 0)
+    }
+
+    /// Two displays over one: the window goes to the one it is under.
+    func testOfTwoDisplaysAboveTheOneInLineWins() {
+        let base = CGRect(x: 0, y: 0, width: 2000, height: 800)
+        let frames = [base, CGRect(x: 0, y: 800, width: 1000, height: 800), CGRect(x: 1000, y: 800, width: 1000, height: 800)]
+        let screens = frames.map { DisplayHop.Screen(frame: $0, visibleFrame: $0) }
+        XCTAssertEqual(DisplayHop.nextDisplay(window: Zone.left.rect(in: base), toward: .up, screens: screens)?.screen, 1)
+        XCTAssertEqual(DisplayHop.nextDisplay(window: Zone.right.rect(in: base), toward: .up, screens: screens)?.screen, 2)
+    }
+
+    func testNextDisplayKeepsTheWindowsPlace() {
+        let screens = [leftScreen, upperScreen]
+        for zone in Zone.allCases {
+            let hop = DisplayHop.nextDisplay(window: zone.rect(in: upperScreen.visibleFrame), toward: .down, screens: screens)
+            XCTAssertEqual(hop?.screen, 0)
+            XCTAssertEqual(hop?.target, .zone(zone))
+        }
+        let loose = CGRect(x: 200, y: 1000, width: 300, height: 300)
+        XCTAssertEqual(DisplayHop.nextDisplay(window: loose, toward: .down, screens: screens)?.target, .maximize)
+        // Nothing below: the key is left to the app as Page Down.
+        XCTAssertNil(DisplayHop.nextDisplay(window: leftScreen.visibleFrame, toward: .down, screens: screens))
+        XCTAssertNil(DisplayHop.nextDisplay(window: loose, toward: .down, screens: [upperScreen]))
+    }
+
     func testMirroringFlipsOnlyAcrossTheCrossedEdge() {
         XCTAssertEqual(Zone.topLeft.mirrored(across: .left), .topRight)
         XCTAssertEqual(Zone.topLeft.mirrored(across: .up), .bottomLeft)
@@ -383,5 +437,37 @@ final class ZoneMathTests: XCTestCase {
                 XCTAssertEqual(zone.mirrored(across: direction).mirrored(across: direction), zone)
             }
         }
+    }
+
+    // MARK: - Which display a point is on
+
+    /// A laptop with a taller external display to its right, tops not aligned.
+    private let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    private let external = CGRect(x: 1512, y: -200, width: 2560, height: 1440)
+
+    func testScreenLookupInside() {
+        let frames = [laptop, external]
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: 700, y: 500), in: frames), 0)
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: 2000, y: 1000), in: frames), 1)
+    }
+
+    /// `NSEvent.mouseLocation` reports y == maxY with the pointer pushed into
+    /// the menu bar. That is still this display, not the other one.
+    func testScreenLookupTopAndRightEdges() {
+        let frames = [external, laptop] // key-window display listed first
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: 700, y: laptop.maxY), in: frames), 1)
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: external.maxX, y: 300), in: frames), 0)
+    }
+
+    /// A window centered in the gap above the shorter display goes to the
+    /// display it is nearest.
+    func testScreenLookupBetweenDisplays() {
+        let frames = [laptop, external]
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: 1300, y: 1100), in: frames), 0)
+        XCTAssertEqual(ScreenLookup.index(of: CGPoint(x: 1600, y: 1300), in: frames), 1)
+    }
+
+    func testScreenLookupNoDisplays() {
+        XCTAssertNil(ScreenLookup.index(of: .zero, in: []))
     }
 }

@@ -6,6 +6,24 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
+## [Unreleased]
+
+### Added
+- **🌐 + ↓ moves a window to the display below.** ↑ could already push a
+  window to a display above, but nothing brought it back. The window keeps its
+  place (a left half stays a left half). With no display below, 🌐 + ↓ is still
+  Page Down. It's a new action, **Next Display**, that any arrow can use.
+
+### Fixed
+- **The next display is judged by edges, not centers.** A wide monitor above a
+  laptop could count as being to its right or left.
+- **A corner lands on the display you started on** even if the first of its two
+  arrows had already pushed the window to another one.
+- **Snapping with the pointer against the menu bar uses that display**, rather
+  than whichever one has the active window.
+- **The lit part of the screen map stays inside its outline** at small sizes
+  with round corners.
+
 ## [1.6.5] — 2026-12-05
 
 ### Changed

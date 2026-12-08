@@ -33,9 +33,12 @@ enum WindowEngine {
     // MARK: - Screens
 
     /// The screen a gesture acts on: whichever one contains the cursor, not the
-    /// one the window currently lives on.
+    /// one the window currently lives on. A point on a display's top or right
+    /// edge, or between displays, goes to the nearest one (see `ScreenLookup`).
     static func screen(containing point: CGPoint) -> NSScreen? {
-        NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+        let screens = NSScreen.screens
+        guard let index = ScreenLookup.index(of: point, in: screens.map(\.frame)) else { return NSScreen.main }
+        return screens[index]
     }
 
     static func visibleFrame(containing point: CGPoint) -> CGRect? {

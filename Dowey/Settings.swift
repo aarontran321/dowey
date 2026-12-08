@@ -99,28 +99,29 @@ enum ArrowKey: String, CaseIterable, Identifiable {
 
     var name: String { rawValue.capitalized + " Arrow" }
 
-    /// What the key does out of the box. Down is left alone so Globe + Down
-    /// keeps meaning Page Down until someone asks for otherwise.
+    /// What the key does out of the box. Down only ever moves a window to a
+    /// display below; with none there, Globe + Down keeps meaning Page Down.
     var defaultAction: ShortcutAction {
         switch self {
         case .up:    return .maximize
         case .left:  return .left
         case .right: return .right
-        case .down:  return .none
+        case .down:  return .nextDisplay
         }
     }
 }
 
 /// What a Globe + arrow press does. `none` hands the key back to the app, so
-/// an unassigned arrow behaves exactly as it would without Dowey.
+/// an unassigned arrow behaves exactly as it would without Dowey. `nextDisplay`
+/// does the same whenever there is no display that way.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case none, maximize, left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight
+    case none, maximize, left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight, nextDisplay
 
     var id: String { rawValue }
 
     var target: SnapTarget? {
         switch self {
-        case .none:        return nil
+        case .none, .nextDisplay: return nil
         case .maximize:    return .maximize
         case .left:        return .zone(.left)
         case .right:       return .zone(.right)
@@ -136,6 +137,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .none:     return "Nothing"
+        case .nextDisplay: return "Next Display"
         case .left:     return "Left Half"
         case .right:    return "Right Half"
         case .top:      return "Top Half"

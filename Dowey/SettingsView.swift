@@ -397,7 +397,7 @@ private struct ShortcutsView: View {
                         Image(nsImage: action.thumbnail)
                     }
                     .tag(action)
-                    if action == .none || action == .maximize || action == .bottom {
+                    if action == .none || action == .maximize || action == .bottom || action == .bottomRight {
                         Divider()
                     }
                 }
@@ -425,6 +425,17 @@ extension ShortcutAction {
         let image = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { bounds in
             let screen = bounds.insetBy(dx: 1.5, dy: 1.5)
             NSColor.black.set()
+
+            // Two displays, the window on the second.
+            if self == .nextDisplay {
+                let (near, far) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
+                let first = NSBezierPath(roundedRect: near.insetBy(dx: 1, dy: 2), xRadius: 1.5, yRadius: 1.5)
+                first.lineWidth = 1
+                first.stroke()
+                let second = NSBezierPath(roundedRect: far.insetBy(dx: 0.5, dy: 1.5), xRadius: 2, yRadius: 2)
+                second.fill()
+                return true
+            }
 
             let outline = NSBezierPath(roundedRect: screen, xRadius: 2.5, yRadius: 2.5)
             outline.lineWidth = 1

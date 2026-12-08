@@ -360,24 +360,60 @@ enum DisplayHop {
         guard let here = screens.firstIndex(where: { $0.frame.contains(center) }),
               window.isWithin(tolerance, of: target.rect(in: screens[here].visibleFrame)) else { return nil }
 
-        // WindowNavigation is y-down, where up is a smaller y; here it's larger.
-        let yDown: Direction
-        switch direction {
-        case .up:   yDown = .down
-        case .down: yDown = .up
-        default:    yDown = direction
-        }
-        // One pass, no allocations: the nearest display that way, by the same
-        // rule the keyboard uses to pick a window. Ties go to the earlier one.
+        guard let next = neighbor(of: here, toward: direction, near: center, screens: screens) else { return nil }
+        return (next, target.mirrored(across: direction))
+    }
+
+    /// Where the Next Display action sends `window`: straight to the display
+    /// that way, in the same place it has here (a left half stays a left
+    /// half). A window in no particular place fills the screen. Nil when there
+    /// is no display that way.
+    static func nextDisplay(window: CGRect,
+                            toward direction: Direction,
+                            screens: [Screen]) -> (screen: Int, target: SnapTarget)? {
+        guard screens.count > 1 else { return nil }
+        let center = CGPoint(x: window.midX, y: window.midY)
+        guard let here = ScreenLookup.index(of: center, in: screens.map(\.frame)),
+              let next = neighbor(of: here, toward: direction, near: center, screens: screens) else { return nil }
+        let visible = screens[here].visibleFrame
+        let zone = Zone.allCases.first { window.isWithin(tolerance, of: $0.rect(in: visible)) }
+        return (next, zone.map(SnapTarget.zone) ?? .maximize)
+    }
+
+    /// The display past `here`'s edge in `direction`, or nil. Judged by edges,
+    /// not centers: a wide monitor above a laptop is above it however far its
+    /// center sits to one side, and never also "to the right". One sharing
+    /// part of that edge's span beats one only diagonally that way, then the
+    /// smaller gap wins, then the one most in line with `point`.
+    private static func neighbor(of here: Int,
+                                 toward direction: Direction,
+                                 near point: CGPoint,
+                                 screens: [Screen]) -> Int? {
         let from = screens[here].frame
-        var best: (index: Int, score: CGFloat)?
+        var best: (index: Int, score: (Int, CGFloat, CGFloat))?
         for index in screens.indices where index != here {
-            guard let score = WindowNavigation.score(of: screens[index].frame, from: from, toward: yDown),
-                  score < (best?.score ?? .infinity) else { continue }
+            let frame = screens[index].frame
+            let gap: CGFloat
+            switch direction {
+            case .left:  gap = from.minX - frame.maxX
+            case .right: gap = frame.minX - from.maxX
+            case .up:    gap = frame.minY - from.maxY
+            case .down:  gap = from.minY - frame.maxY
+            }
+            guard gap > -1 else { continue } // a point of slack for rounding
+            let overlap: CGFloat, aside: CGFloat
+            if direction.isVertical {
+                overlap = min(from.maxX, frame.maxX) - max(from.minX, frame.minX)
+                aside = max(frame.minX - point.x, 0, point.x - frame.maxX)
+            } else {
+                overlap = min(from.maxY, frame.maxY) - max(from.minY, frame.minY)
+                aside = max(frame.minY - point.y, 0, point.y - frame.maxY)
+            }
+            let score = (overlap > 0 ? 0 : 1, gap, aside)
+            if let best, best.score <= score { continue }
             best = (index, score)
         }
-        guard let best else { return nil }
-        return (best.index, target.mirrored(across: direction))
+        return best?.index
     }
 }
 
@@ -385,5 +421,32 @@ private extension CGRect {
     func isWithin(_ tolerance: CGFloat, of other: CGRect) -> Bool {
         abs(minX - other.minX) <= tolerance && abs(maxX - other.maxX) <= tolerance
             && abs(minY - other.minY) <= tolerance && abs(maxY - other.maxY) <= tolerance
+    }
+}
+
+// MARK: - Which display a point is on
+
+/// The display a point belongs to, for a gesture or a shortcut to act on.
+///
+/// `CGRect.contains` leaves out a rect's top and right edges, and
+/// `NSEvent.mouseLocation` reports exactly the top edge while the pointer is
+/// pushed against the menu bar; a window's center can also sit in the gap
+/// between two displays of different sizes. Neither may fall through to
+/// "whichever display has the key window", which on a second monitor is the
+/// wrong one. Cocoa space, like `NSScreen.frame`.
+enum ScreenLookup {
+
+    /// Index into `frames` of the display holding `point`: inside one, else
+    /// on an edge of one, else the nearest. Nil only when `frames` is empty.
+    static func index(of point: CGPoint, in frames: [CGRect]) -> Int? {
+        if let inside = frames.firstIndex(where: { $0.contains(point) }) { return inside }
+        var best: (index: Int, distance: CGFloat)?
+        for (index, frame) in frames.enumerated() {
+            let dx = max(frame.minX - point.x, 0, point.x - frame.maxX)
+            let dy = max(frame.minY - point.y, 0, point.y - frame.maxY)
+            let distance = dx * dx + dy * dy
+            if distance < (best?.distance ?? .infinity) { best = (index, distance) }
+        }
+        return best?.index
     }
 }

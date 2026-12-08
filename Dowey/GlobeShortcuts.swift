@@ -55,6 +55,16 @@ final class GlobeShortcuts {
     /// not, by key code. Two of them at right angles make a corner.
     private var heldArrows: [Int64: Direction] = [:]
 
+    /// Where the window was before the arrow still held pushed it to another
+    /// display. If a second arrow makes that press a corner, the corner goes
+    /// on the display the window started on.
+    private var pushedFrom: CGPoint?
+
+    /// The current window's frame as last outlined in this Globe hold, Cocoa
+    /// space. Lets the key tap tell whether there is a display to push to
+    /// without asking the app, which could hang and hold up the keystroke.
+    private var outlined: CGRect?
+
     /// The window picked with 🌐 + ⌘ + arrow during this Globe hold. Snaps
     /// act on it rather than asking which window is focused: activation is
     /// asynchronous, and an arrow pressed a moment after the pick could
@@ -137,6 +147,8 @@ final class GlobeShortcuts {
         keyTap = nil
         swallowed.removeAll()
         heldArrows.removeAll()
+        pushedFrom = nil
+        outlined = nil
         selected = nil
         pickedPid = nil
         landingTimer?.invalidate()
@@ -177,6 +189,8 @@ final class GlobeShortcuts {
             // Each Globe hold starts fresh: held arrows whose key-up was
             // missed, and the window picked last time, belong to the last one.
             heldArrows.removeAll()
+            pushedFrom = nil
+            outlined = nil
             selected = nil
             if isDown { actedThisHold = false }
             if !isDown { resyncPickedApp() }
@@ -248,7 +262,18 @@ final class GlobeShortcuts {
                 return nil
             }
 
-            guard let target = settings.shortcut(for: arrow).target else { return event }
+            pushedFrom = nil
+
+            let action = settings.shortcut(for: arrow)
+            if action == .nextDisplay {
+                guard let outlined,
+                      DisplayHop.nextDisplay(window: outlined, toward: arrow.direction, screens: Self.screens()) != nil
+                else { return event }
+                swallowed.insert(code)
+                DispatchQueue.main.async { [weak self] in self?.pushToNextDisplay(arrow.direction) }
+                return nil
+            }
+            guard let target = action.target else { return event }
             swallowed.insert(code)
             // Off the tap's callback: the AX calls can take up to a second on
             // a hung app, and every keystroke on the system waits for this
@@ -275,15 +300,41 @@ final class GlobeShortcuts {
         let frame = window.flatMap(WindowEngine.frame(of:)).map(WindowEngine.cocoaToAccessibility)
         var target = target
         var anchor = frame.map { CGPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
+        if direction == nil, let pushedFrom { anchor = pushedFrom }
         // Skipped outright on a single display, which is most Macs most of the time.
         if let direction, let frame, NSScreen.screens.count > 1 {
-            let screens = NSScreen.screens.map { DisplayHop.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+            let screens = Self.screens()
             if let hop = DisplayHop.destination(window: frame, target: target, toward: direction, screens: screens) {
+                pushedFrom = anchor
                 target = hop.target
                 let destination = screens[hop.screen].frame
                 anchor = CGPoint(x: destination.midX, y: destination.midY)
             }
         }
+        place(window, at: target, on: anchor)
+    }
+
+    /// The Next Display action: no second press needed. The window's frame is
+    /// read again, since the outline can trail a window that is still moving.
+    private func pushToNextDisplay(_ direction: Direction) {
+        guard let window = selected ?? WindowEngine.focusedWindow(),
+              let frame = WindowEngine.frame(of: window).map(WindowEngine.cocoaToAccessibility) else { return }
+        let screens = Self.screens()
+        guard let hop = DisplayHop.nextDisplay(window: frame, toward: direction, screens: screens) else { return }
+        willAct?()
+        actedThisHold = true
+        pushedFrom = CGPoint(x: frame.midX, y: frame.midY)
+        let destination = screens[hop.screen].frame
+        place(window, at: hop.target, on: CGPoint(x: destination.midX, y: destination.midY))
+    }
+
+    private static func screens() -> [DisplayHop.Screen] {
+        NSScreen.screens.map { DisplayHop.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+    }
+
+    /// Snaps `window` to `target` on the display holding `anchor`, then
+    /// outlines it there.
+    private func place(_ window: AXUIElement?, at target: SnapTarget, on anchor: CGPoint) {
         WindowEngine.snap(target, at: anchor, window: window) { [weak self] result in
             switch result {
             case .success(let frame):
@@ -362,6 +413,7 @@ extension GlobeShortcuts {
     /// snap that landed after the release — it shows briefly and fades.
     fileprivate func present(_ mode: KeyboardMode, cocoaFrame: CGRect) {
         self.mode = mode
+        outlined = cocoaFrame
         overlay.show(mode, on: cocoaFrame, showsLabel: !actedThisHold, briefly: !globeDown)
         guard globeDown, releaseWatchdog == nil else { return }
         let watchdog = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
