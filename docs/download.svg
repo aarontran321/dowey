@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" viewBox="0 0 300 60" role="img" aria-label="Download Dowey for Mac">
+  <rect width="300" height="60" rx="14" fill="#1f6feb"/>
+  <path d="M42 18v17m-7.5-7L42 35.5l7.500-7.500M32 42.500h20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="168" y="37" text-anchor="middle" fill="#fff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600">Download Dowey</text>
+</svg>

@@ -13,8 +13,9 @@
 # tests, sets MARKETING_VERSION, turns [Unreleased] into the dated version
 # heading, builds and signs Release from scratch, checks the signature and
 # hardening of what was built, zips it into dist/ with a SHA-256 checksum,
-# keeps the dSYM for crash reports, commits, tags, pushes, publishes the
-# GitHub release, and installs the new build into /Applications.
+# keeps the dSYM for crash reports, points the Homebrew cask at the new zip,
+# commits, tags, pushes, publishes the GitHub release, and installs the new
+# build into /Applications.
 
 set -euo pipefail
 
@@ -23,6 +24,7 @@ cd "$(dirname "$0")/.."
 TEAM="${DOWEY_TEAM:-U93G326S9Q}"
 REPO="aarontran321/dowey"
 PBXPROJ="Dowey.xcodeproj/project.pbxproj"
+CASK="Casks/dowey.rb"
 BUMP="${1:-patch}"
 SUMMARY="${2:-}"
 
@@ -115,6 +117,17 @@ ditto -x -k "$ZIP" "$CHECK"
 codesign --verify --deep --strict "$CHECK/Dowey.app" || { rm -rf "$CHECK"; undo "zipped app does not verify"; }
 rm -rf "$CHECK"
 
+# The same zip under a name that never changes, so the README's download
+# button (releases/latest/download/Dowey.zip) always gets the newest version.
+# The updater and the cask use the versioned one.
+LATEST="dist/Dowey.zip"
+cp -f "$ZIP" "$LATEST"
+
+SHA="$(cut -d' ' -f1 "$SUM")"
+sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
+grep -q "version \"$VERSION\"" "$CASK" && grep -q "sha256 \"$SHA\"" "$CASK" \
+    || { git checkout -- "$CASK"; undo "could not update $CASK"; }
+
 # Symbols for reading crash reports from this exact build. Kept locally only.
 ditto -c -k --keepParent "$PRODUCTS/Dowey.app.dSYM" "dist/Dowey-$VERSION.dSYM.zip"
 if [[ -n "$SUMMARY" ]]; then
@@ -126,7 +139,7 @@ fi
 # --- Commit, tag, publish --------------------------------------------------
 
 MSG="chore: release $VERSION"
-git add "$PBXPROJ" CHANGELOG.md
+git add "$PBXPROJ" CHANGELOG.md "$CASK"
 git commit -q -m "$MSG"
 
 # Releases carry no co-author or tool attribution. Checked on the commit as
@@ -142,7 +155,7 @@ fi
 git tag -a "$TAG" -m "$TITLE"
 git push -q origin main
 git push -q origin "$TAG"
-gh release create "$TAG" "$ZIP" "$SUM" -R "$REPO" -t "$TITLE" -F "$NOTES"
+gh release create "$TAG" "$ZIP" "$SUM" "$LATEST" -R "$REPO" -t "$TITLE" -F "$NOTES"
 
 # --- Install locally -------------------------------------------------------
 

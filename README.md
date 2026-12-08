@@ -1,26 +1,30 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Dowey app icon">
+
 # Dowey
 
-[![CI](https://github.com/aarontran321/dowey/actions/workflows/ci.yml/badge.svg)](https://github.com/aarontran321/dowey/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/aarontran321/dowey)](https://github.com/aarontran321/dowey/releases/latest)
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+**Snap any Mac window with the 🌐 key.**<br>
+Hold 🌐, flick the mouse where the window should go, let go.
 
-A small, native window snapper for macOS. Hold the **🌐 Globe** key, flick the mouse the way you want the window to go, and let go.
+<a href="https://github.com/aarontran321/dowey/releases/latest/download/Dowey.zip"><img src="docs/download.svg" width="250" alt="Download Dowey for Mac"></a>
 
-- Snap to halves, quarters or the full screen with one flick.
-- Or use the keyboard alone: 🌐 + arrows snap, two arrows make a corner, and 🌐 + ⌘ + arrow picks which window to move.
-- Lives in the menu bar, with no Dock icon. Uses no CPU while you aren't snapping.
-- Updates itself, and never sends anything but the update check.
+Free and open source · macOS 13 or later · Apple silicon and Intel
 
-**[Download the latest release](https://github.com/aarontran321/dowey/releases/latest)** · [Get started](#get-started) · [Troubleshooting](#troubleshooting) · [Security and privacy](#security-and-privacy)
+[Get started](#get-started) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Privacy](#security-and-privacy) · [All releases](https://github.com/aarontran321/dowey/releases)
 
----
+</div>
 
 ## Get started
 
 Four steps, about two minutes. Dowey won't work until all four are done.
 
-1. **Download.** Get the zip from the [latest release](https://github.com/aarontran321/dowey/releases/latest), unzip it and drag **Dowey** into **Applications**.
+1. **Install.** [Download Dowey](https://github.com/aarontran321/dowey/releases/latest/download/Dowey.zip), unzip it and drag **Dowey** into **Applications**. Or use [Homebrew](https://brew.sh):
+
+   ```bash
+   brew tap aarontran321/dowey https://github.com/aarontran321/dowey
+   brew install --cask aarontran321/dowey/dowey
+   ```
 
 2. **Open it.** Dowey is signed but not notarized, so macOS blocks the first launch. Run this once in Terminal:
 
@@ -41,11 +45,18 @@ Four steps, about two minutes. Dowey won't work until all four are done.
 
 **Try it:** hold 🌐, flick the mouse left, let go. The front window snaps to the left half.
 
-Requires macOS 13 or later and a keyboard with a 🌐 or fn key (see [Troubleshooting](#troubleshooting)).
-
----
+You need a keyboard with a 🌐 or fn key that macOS can see. Every MacBook has one; for others, see [Troubleshooting](#troubleshooting).
 
 ## How it works
+
+<p align="center">
+  <img src="docs/demo.gif" width="800" alt="Holding the Globe key and flicking the mouse snaps windows to the left half, to two corners and then to the full screen">
+</p>
+
+- **One flick** snaps a window to a half, a quarter or the full screen.
+- **Keyboard only, if you prefer.** 🌐 + arrows snap, and 🌐 + ⌘ + arrow picks which window to move.
+- **Out of the way.** It lives in the menu bar, uses about 12 MB of memory, and 0% CPU while idle.
+- **Private.** No analytics or telemetry. The only thing it contacts is GitHub, for updates.
 
 ### With the mouse
 
@@ -81,8 +92,6 @@ To move a window without touching the mouse:
 
 Dashed means you're choosing a window. Solid means you're moving it. Every arrow can be reassigned in **Settings → Shortcuts**.
 
----
-
 ## Settings
 
 Click the Dowey icon in the menu bar → **Settings…**. Changes apply immediately, so there's nothing to save.
@@ -95,8 +104,6 @@ Click the Dowey icon in the menu bar → **Settings…**. Changes apply immediat
 
 When a new version is out, the menu bar menu and **Settings → General** offer to install it. Dowey downloads it, checks it, and relaunches. It checks GitHub at most every six hours, and only when you open Dowey or its menu. Turn off **Check for updates** to stop that.
 
----
-
 ## Troubleshooting
 
 | Problem | Fix |
@@ -107,8 +114,6 @@ When a new version is out, the menu bar menu and **Settings → General** offer 
 | The map appears but the window doesn't move | Check Accessibility. Some apps limit how their windows can be resized, so those windows may not fill a zone exactly. |
 | Nothing happens on an external keyboard | Dowey needs a 🌐 or fn key that macOS can see. Apple keyboards and MacBook keyboards work. On many third-party keyboards, fn is handled inside the keyboard and never reaches macOS. |
 | Permissions were lost after moving or rebuilding Dowey | Keep Dowey in **Applications** and run that copy. If it still isn't working, remove Dowey from both permission lists with **−** and add it again. |
-
----
 
 ## Security and privacy
 
@@ -124,17 +129,15 @@ Dowey needs Accessibility and Input Monitoring, which are powerful permissions, 
 To check a download is the one that was published, compare its checksum with the `.sha256` file on the same release:
 
 ```bash
-shasum -a 256 ~/Downloads/Dowey-*.zip
+shasum -a 256 ~/Downloads/Dowey*.zip
 ```
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
----
-
 ## Uninstall
 
 1. If **Open at Login** is on, turn it off in **Settings… → General**, then choose **Quit Dowey** from the Dowey menu bar icon.
-2. Delete **Dowey** from **Applications**.
+2. Delete **Dowey** from **Applications**, or run `brew uninstall --cask dowey` if you installed it with Homebrew.
 3. Optionally, remove its settings and permissions:
 
    ```bash
@@ -142,8 +145,6 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
    ```
 
    Then remove Dowey from **Accessibility** and **Input Monitoring** in **System Settings → Privacy & Security**.
-
----
 
 ## Performance
 
@@ -155,7 +156,9 @@ Measured on Dowey 1.6.4 (M1 Pro, macOS 26.6), launched fresh with Settings not o
 | CPU while idle | **0%**: 0 instructions in two 60-second windows |
 | Wakeups while idle | **0** per minute |
 
-How it's measured:
+<details>
+<summary>How it's measured, and how to check it yourself</summary>
+
 
 - **Memory** is the physical footprint from `vmmap --summary`, the same number as Activity Monitor's Memory column. Opening Settings loads SwiftUI and added about 26 MB when last measured (1.3.0), most of which stays until Dowey quits.
 - **CPU, instructions and wakeups** are the change in `proc_pid_rusage` (`RUSAGE_INFO_V4`) counters across 60 seconds with nobody touching the keyboard or mouse. Three runs gave 0, 0 and 271,105 instructions (0.7 ms of CPU, 2 wakeups). The non-zero run had a few modifier key presses in it, since Dowey wakes only when ⌘, ⇧, ⌥, ⌃ or 🌐 changes.
@@ -170,7 +173,7 @@ vmmap --summary $(pgrep -x Dowey) | grep "Physical footprint:"
 
 In Activity Monitor, Dowey's **% CPU** should read 0.0 whenever you aren't using it.
 
----
+</details>
 
 ## Build from source
 
@@ -190,3 +193,6 @@ CI runs the same tests and a hardened Release build on every push and pull reque
 ## License
 
 GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+[![CI](https://github.com/aarontran321/dowey/actions/workflows/ci.yml/badge.svg)](https://github.com/aarontran321/dowey/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/aarontran321/dowey)](https://github.com/aarontran321/dowey/releases/latest)
