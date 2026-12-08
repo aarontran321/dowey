@@ -117,8 +117,8 @@ ditto -x -k "$ZIP" "$CHECK"
 codesign --verify --deep --strict "$CHECK/Dowey.app" || { rm -rf "$CHECK"; undo "zipped app does not verify"; }
 rm -rf "$CHECK"
 
-# The same zip under a name that never changes, so the README's download
-# button (releases/latest/download/Dowey.zip) always gets the newest version.
+# The same zip under a name that never changes, so install.sh and the README's
+# link (releases/latest/download/Dowey.zip) always get the newest version.
 # The updater and the cask use the versioned one.
 LATEST="dist/Dowey.zip"
 cp -f "$ZIP" "$LATEST"

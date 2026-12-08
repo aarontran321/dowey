@@ -7,7 +7,7 @@
 **Snap any Mac window with the 🌐 key.**<br>
 Hold 🌐, flick the mouse where the window should go, let go.
 
-<a href="https://github.com/aarontran321/dowey/releases/latest/download/Dowey.zip"><img src="docs/download.svg" width="250" alt="Download Dowey for Mac"></a>
+<a href="#get-started"><img src="docs/download.svg" width="250" alt="Download Dowey for Mac"></a>
 
 Free and open source · macOS 13 or later · Apple silicon and Intel
 
@@ -17,27 +17,20 @@ Free and open source · macOS 13 or later · Apple silicon and Intel
 
 ## Get started
 
-Four steps, about two minutes. Dowey won't work until all four are done.
+Three steps, about two minutes. Dowey won't work until all three are done.
 
-1. **Install.** [Download Dowey](https://github.com/aarontran321/dowey/releases/latest/download/Dowey.zip), unzip it and drag **Dowey** into **Applications**. Or use [Homebrew](https://brew.sh):
-
-   ```bash
-   brew tap aarontran321/dowey https://github.com/aarontran321/dowey
-   brew install --cask aarontran321/dowey/dowey
-   ```
-
-2. **Open it.** Dowey is signed but not notarized, so macOS blocks the first launch. Run this once in Terminal:
+1. **Install.** Paste this into Terminal. It puts Dowey in **Applications** and opens it:
 
    ```bash
-   xattr -dr com.apple.quarantine /Applications/Dowey.app && open /Applications/Dowey.app
+   curl -fsSL https://raw.githubusercontent.com/aarontran321/dowey/main/install.sh | sh
    ```
 
-   Or open it, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   Prefer a download or Homebrew? See [other ways to install](#other-ways-to-install).
 
-3. **Free the 🌐 Globe key.** Go to **System Settings → Keyboard**, find **"Press 🌐 key to"** and set it to **Do Nothing**.
+2. **Free the 🌐 Globe key.** Go to **System Settings → Keyboard**, find **"Press 🌐 key to"** and set it to **Do Nothing**.
    Skip this and macOS does its own 🌐 action, like opening the emoji picker, every time you snap.
 
-4. **Allow two permissions.** Dowey asks on first launch. Turn it on under **System Settings → Privacy & Security** for both:
+3. **Allow two permissions.** Dowey asks on first launch. Turn it on under **System Settings → Privacy & Security** for both:
    - **Accessibility**, to move windows
    - **Input Monitoring**, to see the 🌐 key
 
@@ -46,6 +39,23 @@ Four steps, about two minutes. Dowey won't work until all four are done.
 **Try it:** hold 🌐, flick the mouse left, let go. The front window snaps to the left half.
 
 You need a keyboard with a 🌐 or fn key that macOS can see. Every MacBook has one; for others, see [Troubleshooting](#troubleshooting).
+
+### Other ways to install
+
+[Download Dowey](https://github.com/aarontran321/dowey/releases/latest/download/Dowey.zip), unzip it and drag **Dowey** into **Applications**. Or use [Homebrew](https://brew.sh):
+
+```bash
+brew tap aarontran321/dowey https://github.com/aarontran321/dowey
+brew install --cask aarontran321/dowey/dowey
+```
+
+Dowey is signed but not notarized, so macOS blocks the first launch of a copy installed either way. Run this once in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Dowey.app && open /Applications/Dowey.app
+```
+
+Or open it, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ## How it works
 
@@ -108,8 +118,8 @@ When a new version is out, the menu bar menu and **Settings → General** offer 
 
 | Problem | Fix |
 |---|---|
-| macOS won't open Dowey, saying it can't verify the app | Do [step 2](#get-started): run the `xattr` command once, or use **Open Anyway**. |
-| The emoji picker, dictation or an input switch appears when you press 🌐 | Set **"Press 🌐 key to"** to **Do Nothing** ([step 3](#get-started)). |
+| macOS won't open Dowey, saying it can't verify the app | This happens with a browser download or Homebrew. Run the `xattr` command in [other ways to install](#other-ways-to-install) once, or use **Open Anyway**. |
+| The emoji picker, dictation or an input switch appears when you press 🌐 | Set **"Press 🌐 key to"** to **Do Nothing** ([step 2](#get-started)). |
 | Holding 🌐 does nothing | Check both permissions under **Settings… → General**. If they're on and it still doesn't respond, choose **Quit Dowey** from the Dowey menu bar icon and open it again. |
 | The map appears but the window doesn't move | Check Accessibility. Some apps limit how their windows can be resized, so those windows may not fill a zone exactly. |
 | Nothing happens on an external keyboard | Dowey needs a 🌐 or fn key that macOS can see. Apple keyboards and MacBook keyboards work. On many third-party keyboards, fn is handled inside the keyboard and never reaches macOS. |
@@ -122,6 +132,7 @@ Dowey needs Accessibility and Input Monitoring, which are powerful permissions, 
 - **Keystrokes.** At rest Dowey sees modifier keys (⌘, ⇧, ⌥, ⌃, 🌐) going up and down and nothing else. Only while 🌐 is held does it see other keys, and then only to act on the arrow keys. It never records, stores or sends what you type.
 - **Windows.** Accessibility is used to read the position and size of windows and to move them. Dowey doesn't read window contents.
 - **Network.** The update check is the only network request Dowey makes: one call to the GitHub releases API, plus the download when you choose to install. There is no analytics, telemetry or crash reporting.
+- **Installing.** Dowey is signed but not notarized by Apple. The [install script](install.sh) avoids the macOS first-launch check because `curl` downloads aren't quarantined. It checks that the app is signed by Dowey's developer instead, and installs nothing if it isn't.
 - **Updates.** An update is installed only if it is Dowey, is the version the release claims, and is signed by the same developer as the copy you're running. A tampered download is refused.
 - **Your data.** Settings are kept in Dowey's own preferences on your Mac and nowhere else.
 - **Builds.** Releases use the hardened runtime and can't be attached to by a debugger. Every change is built and tested by [CI](https://github.com/aarontran321/dowey/actions/workflows/ci.yml), and a release can only be cut from a commit that passed it.

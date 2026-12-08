@@ -6,6 +6,14 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
+## [Unreleased]
+
+### Added
+- **Install with one command.** Paste the `curl` line from the README into
+  Terminal and Dowey is installed and opened, without the macOS block a browser
+  download gets. The script refuses a download that isn't signed by Dowey's
+  developer.
+
 ## [1.6.7] — 2026-12-08
 
 ### Added
