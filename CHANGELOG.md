@@ -6,7 +6,7 @@ the public shape — the gesture, the zone layouts, and the names and meanings
 of the settings — is stable: a breaking change to any of them takes a major
 bump.
 
-## [Unreleased]
+## [1.6.6] — 2026-12-08
 
 ### Added
 - **🌐 + ↓ moves a window to the display below.** ↑ could already push a
